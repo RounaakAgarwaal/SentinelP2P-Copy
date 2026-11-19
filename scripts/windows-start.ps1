@@ -69,7 +69,7 @@ if (-not $ApiAlreadyRunning) {
 $Ready = $false
 for ($i=0; $i -lt 40; $i++) {
     if ($ApiProcess.HasExited) { break }
-    try { $Response = Invoke-WebRequest "http://${ApiHost}:$ApiPort/api/health" -TimeoutSec 1; if ($Response.StatusCode -eq 200) { $Ready = $true; break } } catch { }
+    try { $Response = Invoke-WebRequest "http://${ApiHost}:$ApiPort/api/health" -UseBasicParsing -TimeoutSec 1; if ($Response.StatusCode -eq 200) { $Ready = $true; break } } catch { }
     Start-Sleep -Milliseconds 500
 }
 if (-not $Ready) {
