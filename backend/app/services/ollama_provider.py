@@ -71,6 +71,16 @@ class OllamaAnswerProvider(AnswerProvider):
     def configured(self) -> bool:
         return bool(self.model)
 
+    def require_local_model(self) -> None:
+        if not self.model:
+            raise OllamaProviderError("provider_not_configured", "Set OLLAMA_MODEL to a locally installed Ollama model.")
+        model_tag = self.model.casefold()
+        if model_tag.endswith(":cloud") or model_tag.endswith("-cloud"):
+            raise OllamaProviderError(
+                "ollama_local_only_violation",
+                "Cloud model tags are not allowed; configure a locally installed Ollama model.",
+            )
+
     def _endpoint(self) -> str:
         parsed = urlsplit(self.base_url)
         try:
@@ -87,11 +97,7 @@ class OllamaAnswerProvider(AnswerProvider):
 
     def generate(self, *, question: str, conversation_history: list[dict[str, str]],
                  sources: list[dict[str, Any]]) -> dict[str, Any]:
-        if not self.model:
-            raise OllamaProviderError("provider_not_configured", "Set OLLAMA_MODEL to a locally installed Ollama model.")
-        model_tag = self.model.casefold()
-        if model_tag.endswith(":cloud") or model_tag.endswith("-cloud"):
-            raise OllamaProviderError("ollama_local_only_violation", "Cloud model tags are not allowed; configure a locally installed Ollama model.")
+        self.require_local_model()
         endpoint = self._endpoint()
         context = {
             "current_question": question,
@@ -101,7 +107,27 @@ class OllamaAnswerProvider(AnswerProvider):
         request_body = json.dumps({
             "model": self.model,
             "stream": False,
-            "format": "json",
+            "format": {
+    "type": "object",
+	    "properties": {
+        "answer": {"type": "string"},
+        "cited_source_ids": {
+            "type": "array",
+            "items": {"type": "string"}
+        },
+        "insufficient_evidence": {"type": "boolean"}
+    },
+    "required": [
+        "answer",
+        "cited_source_ids",
+        "insufficient_evidence"
+    ],
+    "additionalProperties": False
+},
+"options": {
+    "temperature": 0,
+    "num_predict": 512
+},
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": json.dumps(context, ensure_ascii=False)},

@@ -24,7 +24,7 @@ export interface AIChatCitation {
   provenance: Record<string, unknown>
 }
 export interface AIChatResponse {
-  status: 'greeting' | 'unsupported_question' | 'entity_not_found' | 'provider_not_configured' | 'provider_error' | 'answered' | 'retrieval_unavailable' | 'grounding_failed'
+  status: 'greeting' | 'unsupported_question' | 'payment_decision_refused' | 'entity_not_found' | 'provider_not_configured' | 'provider_error' | 'answered' | 'retrieval_unavailable' | 'grounding_failed'
   conversation_id: string | null
   answer: string | null
   error_code: string | null
@@ -169,6 +169,73 @@ export interface InvoiceDetail {
   }
   human_decisions: { time: string | null; decision: string | null; vendor_id: string | null; note: string | null }[]
   sources: Record<string, { available: boolean; reason: string | null; missing_columns: string[]; row_count: number | null }>
+}
+
+export interface InvoiceUploadResponse {
+  upload_id: string
+  original_filename: string
+  file_type: string
+  file_size: number
+  sha256: string
+  uploaded_at: string
+  processing_status: string
+  extraction_status: string
+  created: boolean
+}
+
+export interface InvoicePdfExtractionResponse {
+  upload_id: string
+  file_type: string
+  extraction_status: 'not_started' | 'processing' | 'completed' | 'requires_ocr' | 'failed'
+  updated_at: string | null
+  error_code: string | null
+  page_count: number
+  requires_ocr: boolean
+  message: string | null
+  pages: { page_number: number; text: string }[]
+}
+
+export interface StructuredInvoiceData {
+  invoice_number: string | null
+  invoice_date: string | null
+  due_date: string | null
+  currency: string | null
+  subtotal: string | number | null
+  tax_amount: string | number | null
+  total_amount: string | number | null
+  payment_terms: string | null
+  vendor_name: string | null
+  vendor_address: string | null
+  vendor_tax_id: string | null
+  vendor_email: string | null
+  vendor_phone: string | null
+  buyer_name: string | null
+  buyer_address: string | null
+  buyer_tax_id: string | null
+  purchase_order_number: string | null
+  line_items: {
+    description: string | null
+    quantity: string | number | null
+    unit: string | null
+    unit_price: string | number | null
+    tax_rate: string | number | null
+    amount: string | number | null
+  }[]
+  confidence: string | number | null
+  uncertain_fields: string[]
+  missing_fields: string[]
+  warnings: string[]
+  source_page_references: Record<string, number[]>
+}
+
+export interface StructuredInvoiceExtractionResponse {
+  upload_id: string
+  structured_extraction_status: 'not_started' | 'processing' | 'completed' | 'failed'
+  extracted_at: string | null
+  model: string | null
+  structured_result: StructuredInvoiceData | null
+  error_code: string | null
+  message: string | null
 }
 
 export interface InvestigationEvidence {

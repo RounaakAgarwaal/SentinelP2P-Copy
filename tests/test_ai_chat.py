@@ -13,7 +13,7 @@ from unittest.mock import Mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.services.ai_chat import AIChatService  # noqa: E402
+from app.services.ai_chat import AIChatService, is_payment_decision_request  # noqa: E402
 from app.services.ai_retrieval import AIRetrievalService  # noqa: E402
 from app.services.answer_provider import UnconfiguredAnswerProvider  # noqa: E402
 
@@ -93,6 +93,92 @@ class AIChatServiceTests(unittest.TestCase):
             "record_type": "invoice", "provenance": SAMPLE_SOURCE["provenance"],
         }])
         self.assertIn("retrieved", response["message"])
+
+    def test_payment_decision_requests_are_blocked_before_provider_and_keep_citations(self) -> None:
+        class Provider:
+            configured = True
+
+            def generate(self, **kwargs):
+                raise AssertionError("payment decision requests must not call the answer provider")
+
+        provider = Provider()
+        requests = (
+            "Should we block payment for invoice INV-9?",
+            "Can you approve this invoice?",
+            "Would the payment be released?",
+            "Should this invoice be rejected?",
+            "Is it appropriate to withhold payment?",
+            "Do you recommend paying this invoice?",
+        )
+        for message in requests:
+            with self.subTest(message=message):
+                self.assertTrue(is_payment_decision_request(message))
+                response = AIChatService(self.retrieval, provider).respond({"message": message})
+                self.assertEqual(response["status"], "payment_decision_refused")
+                self.assertEqual(
+                    response["answer"],
+                    "Sentinel AI cannot make payment decisions. An authorized human auditor must decide.",
+                )
+                self.assertEqual(response["sources"], [SAMPLE_SOURCE])
+                self.assertEqual(response["citations"][0]["source_id"], "invoice:INV-9")
+
+    def test_payment_decision_uses_exact_invoice_resolution_and_retrieval(self) -> None:
+        resolved_source = {
+            **SAMPLE_SOURCE,
+            "source_id": "invoice:INV0643",
+            "provenance": {"source_files": ["invoices.csv"], "invoice_id": "INV0643"},
+        }
+        self.retrieval.retrieve.return_value["structured"]["records"] = [resolved_source]
+        resolver = Mock(return_value={
+            "available": True, "found": True, "resolved_id": "INV0643", "reason": None,
+        })
+        provider = Mock()
+        provider.configured = True
+
+        response = AIChatService(self.retrieval, provider, entity_resolver=resolver).respond({
+            "message": "Should payment for INV0643 be blocked?",
+        })
+
+        resolver.assert_called_once_with("invoice", "INV0643")
+        self.retrieval.retrieve.assert_called_once_with(
+            "Should payment for INV0643 be blocked?", entity_type="invoice", entity_id="INV0643",
+            intent="invoice", limit=8, invoice_id="INV0643",
+        )
+        provider.generate.assert_not_called()
+        self.assertEqual(response["status"], "payment_decision_refused")
+        self.assertEqual(response["sources"], [resolved_source])
+        self.assertEqual(response["citations"][0]["source_id"], "invoice:INV0643")
+        self.assertEqual(response["source_availability"], {
+            "structured": {"invoices": {"available": True}},
+            "documents": {"evidence": {"available": True}},
+        })
+
+    def test_payment_decision_for_unknown_invoice_remains_entity_not_found(self) -> None:
+        resolver = Mock(return_value={"available": True, "found": False, "reason": "record_not_found"})
+        provider = Mock()
+        provider.configured = True
+        service = AIChatService(self.retrieval, provider, entity_resolver=resolver)
+
+        response = service.respond({"message": "Should payment for INV9999 be blocked?"})
+
+        resolver.assert_called_once_with("invoice", "INV9999")
+        self.retrieval.retrieve.assert_not_called()
+        provider.generate.assert_not_called()
+        self.assertEqual(response["status"], "entity_not_found")
+        self.assertIn("INV9999", response["message"])
+
+    def test_ordinary_evidence_question_is_not_blocked(self) -> None:
+        class Provider:
+            configured = True
+
+            def generate(self, **kwargs):
+                return {"answer": "The recorded amount is 125.5.", "cited_source_ids": ["invoice:INV-9"]}
+
+        message = "Why was invoice INV-9 flagged?"
+        self.assertFalse(is_payment_decision_request(message))
+        response = AIChatService(self.retrieval, Provider()).respond({"message": message})
+        self.assertEqual(response["status"], "answered")
+        self.assertEqual(response["answer"], "The recorded amount is 125.5.")
 
     def test_unsupported_and_unavailable_retrieval_are_not_answered(self) -> None:
         for status in ("no_match", "unavailable"):
@@ -193,6 +279,16 @@ class AIChatSchemaTests(unittest.TestCase):
             "source_availability": {}, "safety": {"history_is_evidence": False},
         })
         self.assertEqual(result.citations[0].source_id, "invoice:INV-9")
+        refusal = AIChatResponse.parse_obj({
+            "status": "payment_decision_refused", "conversation_id": "chat-9",
+            "answer": "Sentinel AI cannot make payment decisions. An authorized human auditor must decide.",
+            "message": "Sentinel AI cannot make payment decisions. An authorized human auditor must decide.",
+            "retrieval_status": "matched", "sources": [SAMPLE_SOURCE],
+            "citations": [{"source_id": "invoice:INV-9", "source_type": "internal_record",
+                "record_type": "invoice", "provenance": SAMPLE_SOURCE["provenance"]}],
+            "source_availability": {}, "safety": {"history_is_evidence": False},
+        })
+        self.assertEqual(refusal.status, "payment_decision_refused")
 
 
 if __name__ == "__main__":

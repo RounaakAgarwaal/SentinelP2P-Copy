@@ -220,6 +220,11 @@ class InvestigationWorkflowTests(unittest.TestCase):
         self.assertTrue(all(item["source_url"] is None for item in internal_evidence))
         self.assertTrue(internal_evidence)
         self.assertEqual(get_investigation(self.db, state["investigation_id"])["status"], "completed")
+        with sqlite3.connect(self.db) as connection:
+            investigation_count = connection.execute(
+                "SELECT COUNT(*) FROM investigations WHERE vendor_id = ?", ("VEN101",),
+            ).fetchone()[0]
+        self.assertEqual(investigation_count, 1)
 
     @unittest.skipUnless(LANGGRAPH_AVAILABLE, "LangGraph dependency is not installed in this Python environment")
     def test_missing_credentials_mark_all_external_checks_unavailable(self) -> None:

@@ -8,6 +8,7 @@ import { LoadingState } from '@/components/ui/loading-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { postAIChat } from '@/services/api'
 import type { AIChatMessage, AIChatResponse, AIChatSource, ApiConnectionState } from '@/types/api'
+import { aiChatResponseCategory } from '@/utils/ai-chat-response'
 import { cn } from '@/utils/cn'
 
 type ChatTurn = AIChatMessage & {
@@ -124,13 +125,17 @@ function AvailabilityNote({ response }: { response: AIChatResponse }) {
 }
 
 function AssistantContent({ response }: { response: AIChatResponse }) {
+  const category = aiChatResponseCategory(response.status)
   if (response.status === 'greeting') {
     return <p className="text-sm leading-6">{response.answer ?? response.message}</p>
   }
   if (response.status === 'entity_not_found') {
     return <div role="status" className="rounded-lg border border-[#d9b66f]/50 bg-[#d9b66f]/10 p-3.5 text-sm leading-6 text-[#66552f]"><p className="font-semibold">Record not found</p><p className="mt-1">{response.message}</p></div>
   }
-  if (response.status === 'unsupported_question') {
+  if (category === 'payment_decision_refusal') {
+    return <div role="status" className="rounded-lg border border-[#d9b66f]/50 bg-[#d9b66f]/10 p-3.5 text-sm leading-6 text-[#66552f]"><p className="font-semibold text-foreground">Human review required</p><p className="mt-1">{response.message}</p></div>
+  }
+  if (category === 'unsupported_question') {
     return <div role="status" className="rounded-lg border border-border bg-background p-3.5 text-sm leading-6 text-muted-foreground"><p className="font-semibold text-foreground">Question outside supported records</p><p className="mt-1">{response.message}</p></div>
   }
   if (response.status === 'provider_not_configured') {

@@ -53,18 +53,27 @@ class VendorService:
                     "investigation": existing,
                     "message": "An open investigation already exists for this vendor.",
                 }
-            from src.investigation.service import start_investigation
+            from src.investigation.workflow import run_vendor_investigation
 
-            created = start_investigation(vendor_id, self.data_dir, self.investigation_db)
-            case = created.get("investigation")
+            workflow_state = run_vendor_investigation(
+                vendor_id,
+                data_dir=self.data_dir,
+                db_path=self.investigation_db,
+            )
+            case_id = workflow_state.get("investigation_id")
+            if not case_id:
+                raise ValueError("The vendor investigation workflow could not create an investigation.")
             cases = self.repository.investigations_for_vendor(vendor_id)
-            if cases.get("available"):
-                case_id = created.get("investigation_id")
-                persisted = next((item for item in cases["investigations"] if item.get("investigation_id") == case_id), None)
-                if persisted:
-                    case = persisted
+            if not cases.get("available"):
+                raise ValueError("The vendor investigation was created but could not be read back.")
+            case = next(
+                (item for item in cases["investigations"] if item.get("investigation_id") == case_id),
+                None,
+            )
+            if case is None:
+                raise ValueError("The vendor investigation was created but could not be read back.")
             return {
                 "created": True,
                 "investigation": case,
-                "message": "Investigation created using the existing internal verification service.",
+                "message": "Investigation completed using the LangGraph workflow and available evidence.",
             }

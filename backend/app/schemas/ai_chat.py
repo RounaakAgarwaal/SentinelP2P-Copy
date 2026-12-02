@@ -37,7 +37,7 @@ class ChatCitation(BaseModel):
 
 
 class AIChatResponse(BaseModel):
-    status: Literal["greeting", "unsupported_question", "entity_not_found", "provider_not_configured", "provider_error", "answered", "retrieval_unavailable", "grounding_failed"]
+    status: Literal["greeting", "unsupported_question", "payment_decision_refused", "entity_not_found", "provider_not_configured", "provider_error", "answered", "retrieval_unavailable", "grounding_failed"]
     conversation_id: str | None = None
     answer: str | None = None
     error_code: str | None = None

@@ -10,11 +10,32 @@ from app.services.ollama_provider import OllamaProviderError
 from app.services.query_understanding import identify_intent, is_greeting
 
 
+_PAYMENT_DECISION_REQUEST = re.compile(
+    r"""\b(?:
+        (?:should|would|could|can|shall|may|do\s+you|does\s+this|
+           is\s+it\s+(?:okay|safe|appropriate)\s+to)
+        \b.{0,100}\b(?:block(?:ed|ing)?|release(?:d|s|ing)?|
+            approv(?:e|ed|ing|al)|reject(?:s|ed|ing|ion)?|
+            withhold(?:s|ing|held)?|pay(?:s|ed|ing|ment)?)\b
+        .{0,80}\b(?:invoice|payment|it|this|that)\b
+      |
+        (?:should|would|could|can|shall|may)\b.{0,80}
+        \b(?:invoice|payment|it|this|that)\b.{0,60}
+        \b(?:be\s+)?(?:blocked|released|approved|rejected|withheld|paid)\b
+    )""",
+    re.IGNORECASE | re.VERBOSE,
+)
+
 _PROHIBITED_DECISION_PATTERNS = (
     re.compile(r"\b(?:vendor|supplier|company)\b.{0,80}\b(?:fraudulent|legitimate)\b", re.IGNORECASE),
     re.compile(r"\b(?:block|release|approve|reject|execute|withhold)\b.{0,60}\b(?:payment|invoice)\b", re.IGNORECASE),
     re.compile(r"\b(?:payment|invoice)\b.{0,60}\b(?:should|must|recommend|recommendation is to)\b.{0,30}\b(?:block|release|approve|reject|pay|withhold)\b", re.IGNORECASE),
 )
+
+
+def is_payment_decision_request(message: str) -> bool:
+    """Return whether the message asks Sentinel AI to decide payment handling."""
+    return bool(_PAYMENT_DECISION_REQUEST.search(message))
 
 
 class AIChatService:
@@ -42,6 +63,7 @@ class AIChatService:
                 "source_availability": {}, "safety": safety,
             }
 
+        payment_decision_request = is_payment_decision_request(message)
         intent = identify_intent(message)
         if intent.unsupported:
             return {
@@ -106,6 +128,21 @@ class AIChatService:
             "structured": retrieved.get("structured", {}).get("availability", {}),
             "documents": retrieved.get("documents", {}).get("availability", {}),
         }
+        if payment_decision_request:
+            response_text = (
+                "Sentinel AI cannot make payment decisions. An authorized human auditor must decide."
+            )
+            return {
+                "status": "payment_decision_refused",
+                "conversation_id": request.get("conversation_id"),
+                "answer": response_text,
+                "message": response_text,
+                "retrieval_status": retrieval_status,
+                "sources": source_records,
+                "citations": citations,
+                "source_availability": availability,
+                "safety": safety,
+            }
         if not self.answer_provider.configured:
             detail = (
                 "No matching records were retrieved; missing or unavailable sources do not establish a negative finding. "

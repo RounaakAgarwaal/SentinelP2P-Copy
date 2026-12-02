@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import importlib.util
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,6 +17,8 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.repositories.vendors import VendorRepository  # noqa: E402
 from app.services.vendors import VendorService  # noqa: E402
+
+LANGGRAPH_AVAILABLE = importlib.util.find_spec("langgraph") is not None
 
 
 class VendorServiceTests(unittest.TestCase):
@@ -84,13 +87,40 @@ class VendorServiceTests(unittest.TestCase):
         self.assertEqual(detail["human_decisions"][0]["decision"], "Hold for more information")
         self.assertIsNone(self.service.detail("unknown"))
 
-    def test_vendor_without_invoices_can_start_an_investigation(self) -> None:
-        with patch("src.investigation.service.start_investigation", return_value={
-            "investigation_id": "NEW-V3", "investigation": {"investigation_id": "NEW-V3", "vendor_id": "V-3", "status": "open"},
-        }) as starter:
+    @unittest.skipUnless(LANGGRAPH_AVAILABLE, "LangGraph dependency is not installed in this Python environment")
+    def test_vendor_investigation_uses_langgraph_and_persists_exactly_one_case(self) -> None:
+        class NoResultsProvider:
+            def search(self, query: str, *, max_results: int = 5):
+                return []
+
+        with patch("src.investigation.workflow.TavilySearchProvider", return_value=NoResultsProvider()) as provider_factory:
             result = self.service.start_investigation("V-3")
-        starter.assert_called_once_with("V-3", str(self.data), str(self.db))
+
         self.assertTrue(result["created"])
+        provider_factory.assert_called_once_with()
+        investigation = result["investigation"]
+        self.assertEqual(investigation["vendor_id"], "V-3")
+        self.assertEqual(investigation["status"], "completed")
+        self.assertEqual(len(investigation["evidence"]), 8)
+        self.assertEqual(
+            sum(item["source_type"] == "internal_records" for item in investigation["evidence"]), 4,
+        )
+        external_evidence = [
+            item for item in investigation["evidence"] if item["source_type"] != "internal_records"
+        ]
+        self.assertEqual(len(external_evidence), 4)
+        self.assertEqual(
+            {item["check_type"] for item in external_evidence},
+            {
+                "external_business_search", "company_registration_research",
+                "company_age_research", "address_research",
+            },
+        )
+        self.assertTrue(all(
+            item["verification_status"] == "unavailable"
+            for item in external_evidence
+        ))
+        self.assertEqual(len(self.repository.investigations_for_vendor("V-3")["investigations"]), 1)
 
     def test_open_vendor_investigation_prevents_duplicate(self) -> None:
         with sqlite3.connect(self.db) as connection:
@@ -99,9 +129,9 @@ class VendorServiceTests(unittest.TestCase):
                 created_at TEXT, completed_at TEXT
             )""")
             connection.execute("INSERT INTO investigations VALUES ('OPEN-1','V-1',NULL,'open','2026-01-01',NULL)")
-        with patch("src.investigation.service.start_investigation") as starter:
+        with patch("src.investigation.workflow.run_vendor_investigation") as workflow:
             result = self.service.start_investigation("V-1")
-        starter.assert_not_called()
+        workflow.assert_not_called()
         self.assertFalse(result["created"])
         self.assertEqual(result["investigation"]["investigation_id"], "OPEN-1")
 
