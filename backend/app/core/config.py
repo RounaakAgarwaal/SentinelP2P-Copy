@@ -40,6 +40,15 @@ class Settings:
         "SENTINEL_INVESTIGATION_DB",
         Path(os.getenv("SENTINEL_DATA_DIR", PROJECT_ROOT / "data")) / "investigations.sqlite3",
     ))
+    mongodb_uri: str = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017")
+    mongodb_database: str = os.getenv("MONGODB_DATABASE", "sentinelp2p")
+    jwt_secret: str = os.getenv("JWT_SECRET", "")
+    admin_username: str = os.getenv("ADMIN_USERNAME", "")
+    admin_password_hash: str = os.getenv("ADMIN_PASSWORD_HASH", "")
+    auth_token_ttl_minutes: int = _positive_int(os.getenv("AUTH_TOKEN_TTL_MINUTES"), 480)
+    auth_cookie_name: str = os.getenv("AUTH_COOKIE_NAME", "sentinel_access_token")
+    auth_cookie_samesite: str = os.getenv("AUTH_COOKIE_SAMESITE", "lax").lower()
+    auth_cookie_secure: bool = os.getenv("AUTH_COOKIE_SECURE", "false").lower() in {"1", "true", "yes"}
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.getenv(

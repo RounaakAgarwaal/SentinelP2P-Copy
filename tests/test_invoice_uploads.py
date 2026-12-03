@@ -23,6 +23,7 @@ from app.services.invoice_uploads import (  # noqa: E402
     InvoiceUploadStorageError,
     InvoiceUploadTooLarge,
 )
+from tests.mongo_test_support import use_mongo_test_database
 
 
 PDF_CONTENT = b"%PDF-1.7\nsynthetic test content\n%%EOF\n"
@@ -32,6 +33,7 @@ JPEG_CONTENT = b"\xff\xd8\xffsynthetic test content"
 
 class InvoiceUploadServiceTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp = tempfile.TemporaryDirectory()
         self.data_dir = Path(self.temp.name) / "data"
         self.upload_dir = self.data_dir / "invoice_uploads"
@@ -136,7 +138,8 @@ class InvoiceUploadServiceTests(unittest.TestCase):
         with sqlite3.connect(self.database) as connection:
             self.assertEqual(connection.execute("SELECT * FROM investigations").fetchall(), [("CASE-1", "V-1")])
             self.assertEqual(connection.execute("SELECT * FROM evidence").fetchall(), [("E-1", "CASE-1")])
-            self.assertEqual(connection.execute("SELECT count(*) FROM invoice_uploads").fetchone()[0], 1)
+        from src.persistence.mongodb import get_database
+        self.assertEqual(get_database(self.database).invoice_uploads.count_documents({}), 1)
 
     def test_upload_directory_must_be_under_data_directory(self) -> None:
         with self.assertRaises(ValueError):
@@ -158,6 +161,7 @@ HAS_PIL = importlib.util.find_spec("PIL") is not None
 @unittest.skipUnless(HAS_PYPDF, "pypdf is unavailable")
 class PdfParserValidationTests(unittest.TestCase):
     def test_valid_pdf_is_accepted_and_corrupt_pdf_is_rejected(self) -> None:
+        use_mongo_test_database()
         from pypdf import PdfWriter
 
         with tempfile.TemporaryDirectory() as temp:
@@ -181,6 +185,7 @@ class PdfParserValidationTests(unittest.TestCase):
 @unittest.skipUnless(HAS_PIL, "Pillow is unavailable")
 class ImageParserValidationTests(unittest.TestCase):
     def test_valid_jpg_png_are_accepted_and_corrupt_image_is_rejected(self) -> None:
+        use_mongo_test_database()
         from PIL import Image
 
         with tempfile.TemporaryDirectory() as temp:
@@ -206,6 +211,7 @@ class ImageParserValidationTests(unittest.TestCase):
 @unittest.skipUnless(HAS_API_TEST_DEPENDENCIES, "FastAPI upload test dependencies are unavailable")
 class InvoiceUploadEndpointTests(unittest.TestCase):
     def test_upload_and_extraction_endpoints_return_structured_responses(self) -> None:
+        use_mongo_test_database()
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from app.api.routes import invoices

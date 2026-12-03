@@ -25,6 +25,7 @@ from app.services.invoice_structured_extraction import (  # noqa: E402
     StructuredInvoiceUploadNotFound,
 )
 from app.services.invoice_uploads import InvoiceUploadService  # noqa: E402
+from tests.mongo_test_support import use_mongo_test_database
 from app.services.ollama_provider import OllamaProviderError  # noqa: E402
 
 
@@ -67,6 +68,7 @@ class FakeInvoiceSchema:
 
 class InvoiceStructuredExtractionTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.data_dir = self.root / "data"
@@ -852,11 +854,9 @@ Pens | 5 | 1.20 | 6.00""",
         first = self.run_extraction(upload_id)
         invalid_cached = dict(first["structured_result"])
         invalid_cached["source_page_references"] = {}
-        with sqlite3.connect(self.database) as connection:
-            connection.execute(
-                "UPDATE invoice_uploads SET structured_extraction_json=? WHERE upload_id=?",
-                (json.dumps(invalid_cached), upload_id),
-            )
+        from src.persistence.mongodb import get_database
+        get_database(self.database).invoice_uploads.update_one(
+            {"upload_id": upload_id}, {"$set": {"structured_extraction_json": json.dumps(invalid_cached)}})
         self.provider.extract.reset_mock()
 
         with self.assertRaises(StructuredInvoiceExtractionFailure) as raised:
@@ -882,11 +882,9 @@ Pens | 5 | 1.20 | 6.00""",
 
     def test_concurrent_extraction_is_rejected(self) -> None:
         upload_id = self.stage_pdf()
-        with sqlite3.connect(self.database) as connection:
-            connection.execute(
-                "UPDATE invoice_uploads SET structured_extraction_status='processing' WHERE upload_id=?",
-                (upload_id,),
-            )
+        from src.persistence.mongodb import get_database
+        get_database(self.database).invoice_uploads.update_one(
+            {"upload_id": upload_id}, {"$set": {"structured_extraction_status": "processing"}})
         with self.assertRaises(StructuredInvoiceAlreadyProcessing):
             self.run_extraction(upload_id)
         self.provider.extract.assert_not_called()
@@ -1004,6 +1002,7 @@ HAS_API_TEST_DEPENDENCIES = all(
 @unittest.skipUnless(HAS_API_TEST_DEPENDENCIES, "FastAPI structured extraction test dependencies are unavailable")
 class InvoiceStructuredExtractionApiTests(unittest.TestCase):
     def test_structured_extract_and_get_routes_return_persisted_data(self) -> None:
+        use_mongo_test_database()
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from app.api.routes import invoices

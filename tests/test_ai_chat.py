@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app.services.ai_chat import AIChatService, is_payment_decision_request  # noqa: E402
 from app.services.ai_retrieval import AIRetrievalService  # noqa: E402
 from app.services.answer_provider import UnconfiguredAnswerProvider  # noqa: E402
+from tests.mongo_test_support import use_mongo_test_database
 
 
 SAMPLE_SOURCE = {
@@ -224,6 +225,7 @@ class AIChatServiceTests(unittest.TestCase):
         self.assertEqual([citation["source_id"] for citation in response["citations"]], ["invoice:INV-9"])
 
     def test_chat_retrieval_does_not_write_investigation_database(self) -> None:
+        use_mongo_test_database()
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory) / "data"
             data.mkdir()
@@ -242,6 +244,14 @@ class AIChatServiceTests(unittest.TestCase):
                     INSERT INTO investigations VALUES ('CASE-1','V-1','INV-1','completed','2026-01-01',NULL);
                     INSERT INTO evidence VALUES ('E-1','CASE-1','registration','Registry evidence','{}','possible_match','web_search','2026-01-02','https://registry.example/1','2026-01-02T00:00:00Z');
                 """)
+            from src.persistence.mongodb import get_database
+            mongo = get_database(db)
+            mongo.investigations.insert_one({"_id": "CASE-1", "investigation_id": "CASE-1", "vendor_id": "V-1",
+                "invoice_id": "INV-1", "status": "completed", "created_at": "2026-01-01", "completed_at": None})
+            mongo.evidence.insert_one({"_id": "E-1", "evidence_id": "E-1", "investigation_id": "CASE-1",
+                "check_type": "registration", "finding": "Registry evidence", "matched_entity": {},
+                "verification_status": "possible_match", "source_type": "web_search", "created_at": "2026-01-02",
+                "source_url": "https://registry.example/1", "retrieved_at": "2026-01-02T00:00:00Z"})
             before = db.read_bytes()
             response = AIChatService(AIRetrievalService(data, db)).respond({"message": "Registry evidence"})
             after = db.read_bytes()

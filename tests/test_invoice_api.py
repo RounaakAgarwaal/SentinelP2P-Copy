@@ -17,10 +17,12 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.repositories.invoices import InvoiceRepository  # noqa: E402
 from app.services.invoices import InvoiceService  # noqa: E402
+from tests.mongo_test_support import use_mongo_test_database
 
 
 class InvoiceServiceTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp = tempfile.TemporaryDirectory()
         self.data = Path(self.temp.name) / "data"
         self.data.mkdir()
@@ -78,17 +80,16 @@ class InvoiceServiceTests(unittest.TestCase):
         self.assertEqual(detail["human_decisions"], [])
 
     def test_investigations_and_persisted_provenance_are_read_without_writes(self) -> None:
-        with sqlite3.connect(self.db) as connection:
-            connection.executescript("""CREATE TABLE investigations (
-                investigation_id TEXT PRIMARY KEY, vendor_id TEXT, invoice_id TEXT, status TEXT,
-                created_at TEXT, completed_at TEXT
-            ); CREATE TABLE evidence (
-                evidence_id TEXT PRIMARY KEY, investigation_id TEXT, check_type TEXT, finding TEXT,
-                matched_entity TEXT, verification_status TEXT, source_type TEXT, created_at TEXT,
-                source_url TEXT, retrieved_at TEXT
-            );""")
-            connection.execute("INSERT INTO investigations VALUES ('CASE-1','V-1','INV-1','completed','2026-02-03',NULL)")
-            connection.execute("INSERT INTO evidence VALUES ('E-1','CASE-1','registration','Registry result',NULL,'official_registry_verified','government_registry','2026-02-03','https://registry.example/item','2026-02-03T10:00:00Z')")
+        from src.persistence.mongodb import get_database
+        db = get_database(self.db)
+        db.investigations.insert_one({"_id": "CASE-1", "investigation_id": "CASE-1", "vendor_id": "V-1",
+                                      "invoice_id": "INV-1", "status": "completed", "created_at": "2026-02-03",
+                                      "completed_at": None})
+        db.evidence.insert_one({"_id": "E-1", "evidence_id": "E-1", "investigation_id": "CASE-1",
+                                "check_type": "registration", "finding": "Registry result", "matched_entity": None,
+                                "verification_status": "official_registry_verified", "source_type": "government_registry",
+                                "created_at": "2026-02-03", "source_url": "https://registry.example/item",
+                                "retrieved_at": "2026-02-03T10:00:00Z"})
         result = self.service.investigations("INV-1")
         evidence = result["investigations"][0]["evidence"][0]
         self.assertEqual(evidence["source_url"], "https://registry.example/item")
@@ -102,12 +103,9 @@ class InvoiceServiceTests(unittest.TestCase):
         starter.assert_called_once_with("V-1", str(self.data), str(self.db), invoice_id="INV-1")
         self.assertTrue(result["created"])
 
-        with sqlite3.connect(self.db) as connection:
-            connection.execute("""CREATE TABLE investigations (
-                investigation_id TEXT PRIMARY KEY, vendor_id TEXT, invoice_id TEXT, status TEXT,
-                created_at TEXT, completed_at TEXT
-            )""")
-            connection.execute("INSERT INTO investigations VALUES ('OPEN-1','V-1','INV-1','open','2026-02-03',NULL)")
+        from src.persistence.mongodb import get_database
+        get_database(self.db).investigations.insert_one({"_id": "OPEN-1", "investigation_id": "OPEN-1",
+            "vendor_id": "V-1", "invoice_id": "INV-1", "status": "open", "created_at": "2026-02-03", "completed_at": None})
         with patch("src.investigation.service.start_investigation") as starter:
             repeated = self.service.start_investigation("INV-1")
         starter.assert_not_called()
@@ -115,12 +113,9 @@ class InvoiceServiceTests(unittest.TestCase):
         self.assertEqual(repeated["investigation"]["investigation_id"], "OPEN-1")
 
     def test_open_vendor_level_case_prevents_automatic_duplicate_for_an_invoice(self) -> None:
-        with sqlite3.connect(self.db) as connection:
-            connection.execute("""CREATE TABLE investigations (
-                investigation_id TEXT PRIMARY KEY, vendor_id TEXT, invoice_id TEXT, status TEXT,
-                created_at TEXT, completed_at TEXT
-            )""")
-            connection.execute("INSERT INTO investigations VALUES ('VENDOR-CASE','V-1',NULL,'open','2026-02-03',NULL)")
+        from src.persistence.mongodb import get_database
+        get_database(self.db).investigations.insert_one({"_id": "VENDOR-CASE", "investigation_id": "VENDOR-CASE",
+            "vendor_id": "V-1", "invoice_id": None, "status": "open", "created_at": "2026-02-03", "completed_at": None})
         with patch("src.investigation.service.start_investigation") as starter:
             result = self.service.start_investigation("INV-1")
         starter.assert_not_called()
@@ -132,18 +127,10 @@ class InvoiceServiceTests(unittest.TestCase):
                      "FastAPI/Pydantic are not installed in this Python environment")
 class InvoiceResponseSchemaTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.fixture = InvoiceServiceTests()
         self.fixture.setUp()
         self.addCleanup(self.fixture.tearDown)
-        with sqlite3.connect(self.fixture.db) as connection:
-            connection.execute("""CREATE TABLE investigations (
-                investigation_id TEXT PRIMARY KEY,
-                vendor_id TEXT NOT NULL,
-                invoice_id TEXT,
-                status TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                completed_at TEXT
-            )""")
 
     def test_invoice_endpoint_response_shapes_validate(self) -> None:
         from app.schemas.invoices import (

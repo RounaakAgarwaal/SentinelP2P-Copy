@@ -49,7 +49,7 @@ class NetworkRepository:
     """Builds graph records from CSV IDs and exact normalized vendor values."""
 
     def __init__(self, data_dir: str | Path) -> None:
-        self.source = DashboardRepository(data_dir, Path(data_dir) / "investigations.sqlite3")
+        self.source = DashboardRepository(data_dir)
 
     def _tables(self) -> dict[str, Any]:
         required = {

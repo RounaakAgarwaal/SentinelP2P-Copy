@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import csv
-import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from pymongo.errors import PyMongoError
+from src.persistence.mongodb import MongoUnavailableError, get_database
 
 
 @dataclass(frozen=True)
@@ -40,11 +40,11 @@ def _read_csv_cached(path_string: str, modified_ns: int, file_size: int) -> tupl
 
 
 class DashboardRepository:
-    """Reads committed CSV artifacts and the existing SQLite database without writes."""
+    """Reads committed CSV artifacts and MongoDB investigation records."""
 
-    def __init__(self, data_dir: str | Path, investigation_db: str | Path) -> None:
+    def __init__(self, data_dir: str | Path, investigation_db: str | Path | None = None) -> None:
         self.data_dir = Path(data_dir)
-        self.investigation_db = Path(investigation_db)
+        self.investigation_db = Path(investigation_db) if investigation_db is not None else None
 
     def csv_table(self, filename: str, *, required_columns: set[str] | None = None) -> CsvTable:
         path = self.data_dir / filename
@@ -75,28 +75,13 @@ class DashboardRepository:
         return self.csv_table("audit_log.csv", required_columns={"time", "invoice_id", "vendor_id", "decision"})
 
     def investigations(self, *, limit: int = 100) -> InvestigationData:
-        if not self.investigation_db.is_file():
-            return InvestigationData(False, [], "database_missing")
-        uri = f"file:{quote(str(self.investigation_db.resolve()))}?mode=ro"
         try:
-            with sqlite3.connect(uri, uri=True, timeout=2.0) as connection:
-                connection.row_factory = sqlite3.Row
-                table = connection.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name='investigations'"
-                ).fetchone()
-                if table is None:
-                    return InvestigationData(False, [], "investigation_table_missing")
-                columns = {row[1] for row in connection.execute("PRAGMA table_info(investigations)")}
-                required = {"investigation_id", "vendor_id", "invoice_id", "status", "created_at", "completed_at"}
-                if required - columns:
-                    return InvestigationData(False, [], "investigation_schema_incomplete")
-                rows = connection.execute(
-                    """SELECT investigation_id, vendor_id, invoice_id, status, created_at, completed_at
-                       FROM investigations ORDER BY created_at DESC LIMIT ?""",
-                    (max(1, min(limit, 1000)),),
-                ).fetchall()
+            rows = get_database(self.investigation_db).investigations.find(
+                {}, {"_id": 0, "investigation_id": 1, "vendor_id": 1, "invoice_id": 1,
+                     "status": 1, "created_at": 1, "completed_at": 1}
+            ).sort("created_at", -1).limit(max(1, min(limit, 1000)))
             return InvestigationData(True, [dict(row) for row in rows])
-        except sqlite3.Error:
+        except (MongoUnavailableError, PyMongoError):
             return InvestigationData(False, [], "database_unavailable")
 
     def freshness(self, tables: list[CsvTable]) -> str | None:

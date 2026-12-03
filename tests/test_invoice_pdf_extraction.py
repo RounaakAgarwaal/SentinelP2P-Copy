@@ -21,6 +21,7 @@ from app.services.invoice_pdf_extraction import (  # noqa: E402
     InvoiceUploadNotFound,
 )
 from app.services.invoice_uploads import InvoiceUploadService  # noqa: E402
+from tests.mongo_test_support import use_mongo_test_database
 
 
 class FakePage:
@@ -46,6 +47,7 @@ class FakePdfReader:
 
 class InvoicePdfExtractionTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.data_dir = self.root / "data"
@@ -137,13 +139,7 @@ class InvoicePdfExtractionTests(unittest.TestCase):
         self.assertEqual(self.repository.begin_extraction(upload_id, "2026-01-01T00:00:00Z")["extraction_status"], "processing")
         with self.assertRaises(InvoiceExtractionAlreadyProcessing):
             self.extractor.extract(upload_id)
-        with sqlite3.connect(self.database) as connection:
-            self.assertEqual(
-                connection.execute(
-                    "SELECT extraction_status FROM invoice_uploads WHERE upload_id = ?", (upload_id,),
-                ).fetchone()[0],
-                "processing",
-            )
+        self.assertEqual(self.repository.get_by_id(upload_id)["extraction_status"], "processing")
 
     def test_existing_investigation_and_evidence_rows_survive_extraction_migration(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -162,9 +158,7 @@ class InvoicePdfExtractionTests(unittest.TestCase):
         with sqlite3.connect(self.database) as connection:
             self.assertEqual(connection.execute("SELECT * FROM investigations").fetchall(), [("CASE-1", "open")])
             self.assertEqual(connection.execute("SELECT * FROM evidence").fetchall(), [("EV-1", "existing evidence")])
-            columns = {row[1] for row in connection.execute("PRAGMA table_info(invoice_uploads)")}
-            self.assertIn("extraction_updated_at", columns)
-            self.assertIn("extraction_error", columns)
+        self.assertEqual(self.repository.get_by_id(upload_id)["extraction_status"], "completed")
 
 
 if __name__ == "__main__":

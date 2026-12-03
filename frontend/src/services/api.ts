@@ -25,14 +25,52 @@ import type {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
+async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(input, { ...init, credentials: 'include' })
+  if (response.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('sentinel:unauthorized'))
+  }
+  return response
+}
+
+export interface AuthResponse {
+  authenticated: boolean
+  username?: string | null
+}
+
+export async function getCurrentUser(): Promise<AuthResponse> {
+  const response = await authenticatedFetch(`${API_BASE_URL}/auth/me`)
+  if (!response.ok) throw new Error(`Authentication check failed with HTTP ${response.status}`)
+  return response.json() as Promise<AuthResponse>
+}
+
+export async function loginAdmin(username: string, password: string): Promise<AuthResponse> {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(body?.detail || `Login failed with HTTP ${response.status}`)
+  }
+  return response.json() as Promise<AuthResponse>
+}
+
+export async function logoutAdmin(): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', credentials: 'include' })
+  if (!response.ok) throw new Error(`Logout failed with HTTP ${response.status}`)
+}
+
 export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  const response = await fetch(`${API_BASE_URL}/health`, { signal })
+  const response = await fetch(`${API_BASE_URL}/health`, { signal, credentials: 'include' })
   if (!response.ok) throw new Error(`Health request failed with HTTP ${response.status}`)
   return response.json() as Promise<HealthResponse>
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { signal })
+  const response = await authenticatedFetch(`${API_BASE_URL}${path}`, { signal })
   if (!response.ok) throw new Error(`Request failed with HTTP ${response.status}`)
   return response.json() as Promise<T>
 }
@@ -65,7 +103,7 @@ export const getInvoice = (invoiceId: string, signal?: AbortSignal) => getJson<I
 export const getInvoiceInvestigations = (invoiceId: string, signal?: AbortSignal) => getJson<InvoiceInvestigationsResponse>(`/invoices/${encodeURIComponent(invoiceId)}/investigations`, signal)
 
 async function postForJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { method: 'POST' })
+  const response = await authenticatedFetch(`${API_BASE_URL}${path}`, { method: 'POST' })
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { detail?: string | { message?: string } } | null
     const detail = payload?.detail
@@ -78,7 +116,7 @@ async function postForJson<T>(path: string): Promise<T> {
 export async function uploadInvoicePdf(file: File): Promise<InvoiceUploadResponse> {
   const formData = new FormData()
   formData.append('file', file)
-  const response = await fetch(`${API_BASE_URL}/invoices/uploads`, { method: 'POST', body: formData })
+  const response = await authenticatedFetch(`${API_BASE_URL}/invoices/uploads`, { method: 'POST', body: formData })
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { detail?: string } | null
     throw new Error(payload?.detail || `Upload failed with HTTP ${response.status}`)
@@ -93,7 +131,7 @@ export const extractInvoiceFields = (uploadId: string) =>
   postForJson<StructuredInvoiceExtractionResponse>(`/invoices/uploads/${encodeURIComponent(uploadId)}/structured-extract`)
 
 export async function startInvoiceInvestigation(invoiceId: string): Promise<StartInvoiceInvestigationResponse> {
-  const response = await fetch(`${API_BASE_URL}/invoices/${encodeURIComponent(invoiceId)}/investigations`, { method: 'POST' })
+  const response = await authenticatedFetch(`${API_BASE_URL}/invoices/${encodeURIComponent(invoiceId)}/investigations`, { method: 'POST' })
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { detail?: string } | null
     throw new Error(payload?.detail || `Investigation request failed with HTTP ${response.status}`)
@@ -121,7 +159,7 @@ export function getVendors(params: VendorListParams = {}, signal?: AbortSignal) 
 export const getVendor = (vendorId: string, signal?: AbortSignal) => getJson<VendorDetail>(`/vendors/${encodeURIComponent(vendorId)}`, signal)
 
 export async function startVendorInvestigation(vendorId: string): Promise<StartVendorInvestigationResponse> {
-  const response = await fetch(`${API_BASE_URL}/vendors/${encodeURIComponent(vendorId)}/investigations`, { method: 'POST' })
+  const response = await authenticatedFetch(`${API_BASE_URL}/vendors/${encodeURIComponent(vendorId)}/investigations`, { method: 'POST' })
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { detail?: string } | null
     throw new Error(payload?.detail || `Investigation request failed with HTTP ${response.status}`)
@@ -149,7 +187,7 @@ export const getNetworkNode = (type: NetworkEntityType, id: string, signal?: Abo
   getJson<NetworkNodeDetail>(`/network/nodes/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, signal)
 
 export async function postAIChat(payload: AIChatRequest, signal?: AbortSignal): Promise<AIChatResponse> {
-  const response = await fetch(`${API_BASE_URL}/ai/chat`, {
+  const response = await authenticatedFetch(`${API_BASE_URL}/ai/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

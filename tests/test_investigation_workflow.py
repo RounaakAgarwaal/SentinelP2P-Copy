@@ -21,6 +21,7 @@ from src.investigation.research import (
 from src.investigation.service import start_investigation
 from src.investigation.storage import create_evidence, create_investigation, get_investigation, list_evidence
 from src.investigation.workflow import run_vendor_investigation
+from tests.mongo_test_support import use_mongo_test_database
 
 LANGGRAPH_AVAILABLE = importlib.util.find_spec("langgraph") is not None
 
@@ -68,6 +69,7 @@ class StubSession:
 
 class InvestigationWorkflowTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.data = self.root / "data"
@@ -220,10 +222,8 @@ class InvestigationWorkflowTests(unittest.TestCase):
         self.assertTrue(all(item["source_url"] is None for item in internal_evidence))
         self.assertTrue(internal_evidence)
         self.assertEqual(get_investigation(self.db, state["investigation_id"])["status"], "completed")
-        with sqlite3.connect(self.db) as connection:
-            investigation_count = connection.execute(
-                "SELECT COUNT(*) FROM investigations WHERE vendor_id = ?", ("VEN101",),
-            ).fetchone()[0]
+        from src.persistence.mongodb import get_database
+        investigation_count = get_database(self.db).investigations.count_documents({"vendor_id": "VEN101"})
         self.assertEqual(investigation_count, 1)
 
     @unittest.skipUnless(LANGGRAPH_AVAILABLE, "LangGraph dependency is not installed in this Python environment")
@@ -496,16 +496,17 @@ class InvestigationWorkflowTests(unittest.TestCase):
         connection.commit()
         connection.close()
 
-        from src.investigation.storage import initialize_database
-        initialize_database(legacy_db)
         connection = sqlite3.connect(legacy_db)
         columns = {row[1] for row in connection.execute("PRAGMA table_info(evidence)")}
         counts = (connection.execute("SELECT count(*) FROM investigations").fetchone()[0],
                   connection.execute("SELECT count(*) FROM evidence").fetchone()[0])
         connection.close()
-        self.assertIn("source_url", columns)
-        self.assertIn("retrieved_at", columns)
+        self.assertNotIn("source_url", columns)
+        self.assertNotIn("retrieved_at", columns)
         self.assertEqual(counts, (1, 1))
+        from scripts.migrate_sqlite_to_mongodb import migrate
+        from src.persistence.mongodb import database_name_for_hint
+        migrate(legacy_db, "mongodb://127.0.0.1:27017", database_name_for_hint(legacy_db))
         legacy = list_evidence(legacy_db, "legacy-i")[0]
         self.assertEqual(legacy["finding"], "Existing finding")
         self.assertIsNone(legacy["source_url"])

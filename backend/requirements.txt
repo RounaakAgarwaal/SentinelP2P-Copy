@@ -6,3 +6,6 @@ python-dotenv>=1.0,<2
 python-multipart>=0.0.9,<1
 pypdf>=4.2,<7
 Pillow>=10,<13
+pymongo>=4.8,<5
+argon2-cffi>=23.1,<26
+PyJWT>=2.8,<3

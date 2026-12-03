@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import re
-import sqlite3
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from pymongo.errors import PyMongoError
+from src.persistence.mongodb import MongoUnavailableError, get_database
 
 from app.repositories.invoices import InvoiceRepository
 from app.repositories.network import NetworkRepository
@@ -283,7 +283,7 @@ class StructuredRetrievalRepository:
 
 
 class InvestigationEvidenceRepository:
-    """Search persisted investigation evidence using SQLite read-only mode."""
+    """Search persisted MongoDB investigation/evidence records without writes."""
 
     REQUIRED_INVESTIGATION_COLUMNS = {"investigation_id", "vendor_id", "invoice_id", "status", "created_at", "completed_at"}
     REQUIRED_EVIDENCE_COLUMNS = {"evidence_id", "investigation_id", "check_type", "finding",
@@ -294,64 +294,38 @@ class InvestigationEvidenceRepository:
 
     def retrieve(self, query: str, *, invoice_id: str | None = None,
                  vendor_id: str | None = None, limit: int = 20) -> dict[str, Any]:
-        if not self.path.is_file():
-            return {"records": [], "available": False, "reason": "database_missing", "status": "unavailable"}
-        uri = f"file:{quote(str(self.path.resolve()) )}?mode=ro"
         try:
-            with sqlite3.connect(uri, uri=True, timeout=2.0) as connection:
-                connection.row_factory = sqlite3.Row
-                tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                if "investigations" not in tables:
-                    return {"records": [], "available": False, "reason": "investigation_table_missing", "status": "unavailable"}
-                investigation_columns = {row[1] for row in connection.execute("PRAGMA table_info(investigations)")}
-                if not self.REQUIRED_INVESTIGATION_COLUMNS.issubset(investigation_columns):
-                    return {"records": [], "available": False, "reason": "investigation_schema_incomplete", "status": "unavailable"}
-                if "evidence" not in tables:
-                    return {"records": [], "available": False, "reason": "evidence_table_missing", "status": "unavailable"}
-                evidence_columns = {row[1] for row in connection.execute("PRAGMA table_info(evidence)")}
-                if not self.REQUIRED_EVIDENCE_COLUMNS.issubset(evidence_columns):
-                    return {"records": [], "available": False, "reason": "evidence_schema_incomplete", "status": "unavailable"}
-                clauses: list[str] = []
-                params: list[Any] = []
-                if vendor_id:
-                    clauses.append("i.vendor_id = ?")
-                    params.append(vendor_id)
-                if invoice_id:
-                    clauses.append("i.invoice_id = ?")
-                    params.append(invoice_id)
-                if query.strip() and not (invoice_id or vendor_id):
-                    clauses.append("(lower(e.finding) LIKE ? OR lower(e.check_type) LIKE ?)")
-                    term = f"%{query.strip().casefold()}%"
-                    params.extend((term, term))
-                where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-                rows = connection.execute(
-                    f"""SELECT i.investigation_id, i.vendor_id, i.invoice_id, i.status AS investigation_status,
-                               i.created_at AS investigation_created_at, e.evidence_id, e.check_type, e.finding,
-                               e.matched_entity, e.verification_status, e.source_type, e.created_at,
-                               e.source_url, e.retrieved_at
-                        FROM investigations i JOIN evidence e USING (investigation_id)
-                        {where} ORDER BY e.created_at DESC, e.evidence_id LIMIT ?""",
-                    [*params, min(max(limit, 1), 100)],
-                ).fetchall()
-                records = []
-                for row in rows:
-                    record = dict(row)
-                    evidence_id = record.pop("evidence_id")
-                    matched = record.get("matched_entity")
-                    if matched:
-                        import json
-                        try:
-                            record["matched_entity"] = json.loads(matched)
-                        except (TypeError, ValueError):
-                            record["matched_entity"] = None
-                    record_type = "external_investigation_evidence" if record.get("source_type") in {"web_search", "government_registry", "official_company_website", "stock_exchange_filing", "third_party_directory"} else "investigation_evidence"
-                    records.append(_source(
-                        f"evidence:{evidence_id}", record_type, "investigation_evidence", record,
-                        {"database": self.path.name, "table": "evidence", "evidence_id": evidence_id,
-                         "investigation_id": record.get("investigation_id"),
-                         "source_url": record.get("source_url"), "retrieved_at": record.get("retrieved_at")},
-                    ))
+            db = get_database(self.path)
+            investigation_query: dict[str, Any] = {}
+            if vendor_id:
+                investigation_query["vendor_id"] = vendor_id
+            if invoice_id:
+                investigation_query["invoice_id"] = invoice_id
+            investigations = list(db.investigations.find(investigation_query, {"_id": 0}))
+            investigation_ids = [item["investigation_id"] for item in investigations]
+            by_id = {item["investigation_id"]: item for item in investigations}
+            evidence_query: dict[str, Any] = {"investigation_id": {"$in": investigation_ids}}
+            if query.strip() and not (invoice_id or vendor_id):
+                pattern = re.escape(query.strip())
+                evidence_query["$or"] = [{"finding": {"$regex": pattern, "$options": "i"}},
+                                         {"check_type": {"$regex": pattern, "$options": "i"}}]
+            rows = db.evidence.find(evidence_query, {"_id": 0}).sort([("created_at", -1), ("evidence_id", 1)]).limit(min(max(limit, 1), 100))
+            records = []
+            for evidence in rows:
+                case = by_id.get(evidence["investigation_id"], {})
+                record = {"investigation_id": evidence.get("investigation_id"),
+                          "vendor_id": case.get("vendor_id"), "invoice_id": case.get("invoice_id"),
+                          "investigation_status": case.get("status"),
+                          "investigation_created_at": case.get("created_at"), **evidence}
+                evidence_id = record.pop("evidence_id")
+                record_type = "external_investigation_evidence" if record.get("source_type") in {"web_search", "government_registry", "official_company_website", "stock_exchange_filing", "third_party_directory"} else "investigation_evidence"
+                records.append(_source(
+                    f"evidence:{evidence_id}", record_type, "investigation_evidence", record,
+                    {"database": "mongodb", "collection": "evidence", "evidence_id": evidence_id,
+                     "investigation_id": record.get("investigation_id"), "source_url": record.get("source_url"),
+                     "retrieved_at": record.get("retrieved_at")},
+                ))
             return {"records": records, "available": True, "reason": None,
                     "status": "matched" if records else "no_match"}
-        except sqlite3.Error:
+        except (MongoUnavailableError, PyMongoError):
             return {"records": [], "available": False, "reason": "database_unavailable", "status": "unavailable"}

@@ -1,11 +1,12 @@
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.api.routes import router as api_router
 from app.core.config import PROJECT_ROOT, settings
+from app.services.auth import configuration_ready, decode_access_token
 
 app = FastAPI(title=settings.title)
 app.add_middleware(
@@ -15,6 +16,45 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+class AdminAuthenticationMiddleware:
+    """Require a valid admin cookie except on health, login, and logout routes."""
+
+    def __init__(self, app):  # noqa: ANN001
+        self.app = app
+
+    async def __call__(self, scope, receive, send):  # noqa: ANN001
+        if scope["type"] == "http":
+            request = Request(scope, receive=receive)
+            path = request.url.path
+            # Logout only clears the client cookie, so keep it callable even if a
+            # token has expired and is already rejected by protected endpoints.
+            public_paths = {"/api/health", "/api/auth/login", "/api/auth/logout"}
+            if path.startswith("/api/") and path not in public_paths and request.method != "OPTIONS":
+                if not configuration_ready():
+                    response = JSONResponse(
+                        status_code=503,
+                        content={"detail": "Administrator authentication is not configured"},
+                    )
+                    await response(scope, receive, send)
+                    return
+                token = request.cookies.get(settings.auth_cookie_name)
+                if not token:
+                    response = JSONResponse(status_code=401, content={"detail": "Authentication required"})
+                    await response(scope, receive, send)
+                    return
+                try:
+                    decode_access_token(token)
+                except HTTPException as exc:
+                    response = JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+                    await response(scope, receive, send)
+                    return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(AdminAuthenticationMiddleware)
+
 app.include_router(api_router, prefix="/api")
 
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"

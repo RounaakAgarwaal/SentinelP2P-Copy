@@ -15,10 +15,12 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.repositories.dashboard import DashboardRepository  # noqa: E402
 from app.services.dashboard import DashboardService  # noqa: E402
+from tests.mongo_test_support import use_mongo_test_database
 
 
 class DashboardServiceTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp_dir = tempfile.TemporaryDirectory()
         self.data_dir = Path(self.temp_dir.name) / "data"
         self.data_dir.mkdir()
@@ -34,13 +36,12 @@ class DashboardServiceTests(unittest.TestCase):
         self._write_csv("vendors.csv", ["vendor_id", "vendor_name"], [["V-1", "Example Vendor"], ["V-2", "Second Vendor"]])
         self._write_csv("purchase_orders.csv", ["po_id", "vendor_id"], [["PO-1", "V-1"], ["PO-2", "V-2"]])
         self._write_csv("audit_log.csv", ["time", "invoice_id", "vendor_id", "decision", "note"], [["2026-01-04", "INV-1", "V-1", "Hold", "Review"]])
-        with sqlite3.connect(self.db_path) as connection:
-            connection.execute("""CREATE TABLE investigations (
-                investigation_id TEXT, vendor_id TEXT, invoice_id TEXT, status TEXT,
-                created_at TEXT, completed_at TEXT
-            )""")
-            connection.execute("INSERT INTO investigations VALUES (?, ?, ?, ?, ?, ?)",
-                               ("CASE-1", "V-1", "INV-1", "completed", "2026-01-05", "2026-01-05"))
+        from src.persistence.mongodb import get_database
+        get_database(self.db_path).investigations.insert_one({
+            "_id": "CASE-1", "investigation_id": "CASE-1", "vendor_id": "V-1",
+            "invoice_id": "INV-1", "status": "completed", "created_at": "2026-01-05",
+            "completed_at": "2026-01-05",
+        })
         self.service = DashboardService(DashboardRepository(self.data_dir, self.db_path))
 
     def tearDown(self) -> None:
@@ -101,7 +102,7 @@ class DashboardServiceTests(unittest.TestCase):
         self.assertFalse(empty.recent_invoices()["available"])
         self.assertFalse(empty.high_risk_vendors()["available"])
         activity = empty.recent_investigations()
-        self.assertFalse(activity["investigations_available"])
+        self.assertTrue(activity["investigations_available"])
         self.assertFalse(activity["decisions_available"])
 
 
@@ -109,6 +110,7 @@ class DashboardServiceTests(unittest.TestCase):
                      "FastAPI/Pydantic are not installed in this Python environment")
 class DashboardSchemaTests(unittest.TestCase):
     def test_response_schemas_accept_service_shape_and_unavailable_values(self) -> None:
+        use_mongo_test_database()
         from app.schemas.dashboard import DashboardSummaryResponse, RecentInvoicesResponse
 
         data_dir = ROOT / "data"

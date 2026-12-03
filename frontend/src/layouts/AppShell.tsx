@@ -22,9 +22,9 @@ const navigation: { label: string; icon: IconName }[] = [
   { label: 'Settings', icon: 'settings' },
 ]
 
-type AppShellProps = { apiState: ApiConnectionState; apiMessage?: string }
+type AppShellProps = { apiState: ApiConnectionState; apiMessage?: string; username: string; onLogout: () => Promise<void> }
 
-export default function AppShell({ apiState, apiMessage }: AppShellProps) {
+export default function AppShell({ apiState, apiMessage, username, onLogout }: AppShellProps) {
   const [activePage, setActivePage] = useState('Dashboard')
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -80,8 +80,8 @@ export default function AppShell({ apiState, apiMessage }: AppShellProps) {
           <div className={cn('flex items-center gap-2.5 rounded-md bg-background p-2.5', collapsed && 'lg:justify-center lg:bg-transparent lg:p-0')}>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#e9ded0] text-xs font-semibold text-[#74553f]">U</span>
             <div className={cn('min-w-0', collapsed && 'lg:hidden')}>
-              <p className="truncate text-xs font-medium">User profile</p>
-              <p className="truncate text-[11px] text-muted-foreground">Placeholder account</p>
+              <p className="truncate text-xs font-medium">{username}</p>
+              <button type="button" onClick={() => void onLogout()} className="mt-1 text-[11px] font-medium text-primary hover:underline">Sign out</button>
             </div>
           </div>
         </div>

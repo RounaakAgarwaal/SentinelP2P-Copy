@@ -17,12 +17,14 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.repositories.vendors import VendorRepository  # noqa: E402
 from app.services.vendors import VendorService  # noqa: E402
+from tests.mongo_test_support import use_mongo_test_database
 
 LANGGRAPH_AVAILABLE = importlib.util.find_spec("langgraph") is not None
 
 
 class VendorServiceTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp = tempfile.TemporaryDirectory()
         self.data = Path(self.temp.name) / "data"
         self.data.mkdir()
@@ -123,12 +125,11 @@ class VendorServiceTests(unittest.TestCase):
         self.assertEqual(len(self.repository.investigations_for_vendor("V-3")["investigations"]), 1)
 
     def test_open_vendor_investigation_prevents_duplicate(self) -> None:
-        with sqlite3.connect(self.db) as connection:
-            connection.execute("""CREATE TABLE investigations (
-                investigation_id TEXT PRIMARY KEY, vendor_id TEXT, invoice_id TEXT, status TEXT,
-                created_at TEXT, completed_at TEXT
-            )""")
-            connection.execute("INSERT INTO investigations VALUES ('OPEN-1','V-1',NULL,'open','2026-01-01',NULL)")
+        from src.persistence.mongodb import get_database
+        get_database(self.db).investigations.insert_one({
+            "_id": "OPEN-1", "investigation_id": "OPEN-1", "vendor_id": "V-1",
+            "invoice_id": None, "status": "open", "created_at": "2026-01-01", "completed_at": None,
+        })
         with patch("src.investigation.workflow.run_vendor_investigation") as workflow:
             result = self.service.start_investigation("V-1")
         workflow.assert_not_called()

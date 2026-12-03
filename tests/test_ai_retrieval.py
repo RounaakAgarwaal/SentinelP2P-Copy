@@ -8,16 +8,19 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.services.ai_retrieval import AIRetrievalService  # noqa: E402
 from app.services.ai_chat import AIChatService  # noqa: E402
+from tests.mongo_test_support import use_mongo_test_database
 
 
 class AIRetrievalTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp = tempfile.TemporaryDirectory()
         self.data = Path(self.temp.name) / "data"
         self.data.mkdir()
@@ -59,20 +62,16 @@ class AIRetrievalTests(unittest.TestCase):
             writer.writerows(rows)
 
     def create_evidence_db(self) -> None:
-        with sqlite3.connect(self.db) as connection:
-            connection.executescript("""
-                CREATE TABLE investigations (
-                    investigation_id TEXT PRIMARY KEY, vendor_id TEXT, invoice_id TEXT,
-                    status TEXT, created_at TEXT, completed_at TEXT
-                );
-                CREATE TABLE evidence (
-                    evidence_id TEXT PRIMARY KEY, investigation_id TEXT, check_type TEXT,
-                    finding TEXT, matched_entity TEXT, verification_status TEXT,
-                    source_type TEXT, created_at TEXT, source_url TEXT, retrieved_at TEXT
-                );
-            """)
-            connection.execute("INSERT INTO investigations VALUES ('CASE-1','V-1','INV-1','completed','2026-01-04',NULL)")
-            connection.execute("INSERT INTO evidence VALUES ('EVID-1','CASE-1','company_registration_research','Registry listing matches supplied CIN','{}','possible_match','web_search','2026-01-04','https://registry.example/company','2026-01-04T10:00:00Z')")
+        from src.persistence.mongodb import get_database
+        db = get_database(self.db)
+        db.investigations.insert_one({"_id": "CASE-1", "investigation_id": "CASE-1", "vendor_id": "V-1",
+                                      "invoice_id": "INV-1", "status": "completed", "created_at": "2026-01-04",
+                                      "completed_at": None})
+        db.evidence.insert_one({"_id": "EVID-1", "evidence_id": "EVID-1", "investigation_id": "CASE-1",
+                                "check_type": "company_registration_research", "finding": "Registry listing matches supplied CIN",
+                                "matched_entity": {}, "verification_status": "possible_match", "source_type": "web_search",
+                                "created_at": "2026-01-04", "source_url": "https://registry.example/company",
+                                "retrieved_at": "2026-01-04T10:00:00Z"})
 
     def test_invoice_lookup_includes_vendor_po_and_provenance(self) -> None:
         result = self.service.retrieve("INV-1")
@@ -112,15 +111,17 @@ class AIRetrievalTests(unittest.TestCase):
         self.assertEqual(evidence["fields"]["verification_status"], "possible_match")
         self.assertEqual(evidence["provenance"]["source_url"], "https://registry.example/company")
         self.assertEqual(evidence["provenance"]["retrieved_at"], "2026-01-04T10:00:00Z")
-        with sqlite3.connect(self.db) as connection:
-            self.assertEqual(connection.execute("SELECT count(*) FROM evidence").fetchone()[0], 1)
+        from src.persistence.mongodb import get_database
+        self.assertEqual(get_database(self.db).evidence.count_documents({}), 1)
 
     def test_no_match_is_distinct_from_unavailable_sources(self) -> None:
         result = self.service.retrieve("missing entity")
         self.assertEqual(result["status"], "no_match")
         self.assertEqual(result["documents"]["status"], "no_match")
         missing_service = AIRetrievalService(self.data / "missing", self.data / "missing.sqlite3")
-        unavailable = missing_service.retrieve("anything")
+        from src.persistence.mongodb import MongoUnavailableError
+        with patch("app.repositories.ai_retrieval.get_database", side_effect=MongoUnavailableError("offline")):
+            unavailable = missing_service.retrieve("anything")
         self.assertEqual(unavailable["documents"]["status"], "unavailable")
         self.assertEqual(unavailable["status"], "unavailable")
 

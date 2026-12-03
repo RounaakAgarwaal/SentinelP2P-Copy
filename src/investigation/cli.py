@@ -16,7 +16,10 @@ def main() -> None:
     parser.add_argument("--invoice-id", default=None)
     parser.add_argument("--data-dir", default=str(repo_root / "data"))
     parser.add_argument("--vendor-csv", default=None, help="Use a separate vendor CSV instead of Faker datasets")
-    parser.add_argument("--db", default=str(repo_root / "data" / "investigations.sqlite3"))
+    parser.add_argument(
+        "--db", default=str(repo_root / "data" / "investigations.sqlite3"),
+        help="Legacy path argument accepted for CLI compatibility; persistence uses MONGODB_DATABASE.",
+    )
     args = parser.parse_args()
     result = run_vendor_investigation(
         args.vendor_id,

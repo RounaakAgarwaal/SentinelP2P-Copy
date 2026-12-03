@@ -1,4 +1,4 @@
-"""Investigation foundation: internal checks and SQLite persistence."""
+"""Investigation foundation: internal checks, workflow, and MongoDB persistence."""
 
 from .checks import run_internal_vendor_checks
 from .inputs import build_investigation_input

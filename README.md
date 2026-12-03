@@ -12,7 +12,7 @@ not establish fraud or make payment decisions.
 - Invoice, vendor, and entity-network review workspaces.
 - Sentinel AI retrieval and optional local answer generation through Ollama.
 - Existing Streamlit dashboard retained for internal experimentation.
-- Existing Python investigation workflow and SQLite evidence storage.
+- Existing Python investigation workflow and MongoDB-backed investigation/evidence storage.
 - Read-only use of available detection, graph, and contract-retrieval outputs.
 
 Some optional capabilities require their associated local data, artifacts,
@@ -24,7 +24,7 @@ dependencies, or services. See [SETUP.md](SETUP.md) before enabling them.
 flowchart LR
     Browser[Auditor browser] -->|same-origin HTTP| API[FastAPI API and React static app]
     API --> Data[CSV datasets and detector outputs]
-    API --> SQLite[Investigation SQLite database]
+    API --> MongoDB[Local MongoDB: sentinelp2p]
     API --> RAG[Existing contract retrieval artifacts]
     API -->|optional local HTTP| Ollama[Local Ollama model]
     Streamlit[Optional Streamlit dashboard] --> Data
@@ -98,6 +98,28 @@ start.bat
 Open `http://127.0.0.1:8000`. Stop the processes started by the scripts with
 `./stop.sh` on Linux or `stop.bat` on Windows. The optional Streamlit dashboard
 can be installed and started separately; see SETUP.md.
+
+## MongoDB and legacy SQLite migration
+
+The application uses a locally running MongoDB server for investigations,
+evidence, staged invoice metadata, and extracted pages. Configure
+`MONGODB_URI` and `MONGODB_DATABASE` in the root `.env` (the example defaults
+are `mongodb://127.0.0.1:27017` and `sentinelp2p`). Existing
+`data/investigations.sqlite3` is retained as the migration source and backup;
+the application does not write to it.
+
+Install backend dependencies, ensure local MongoDB is running, then migrate
+the four legacy tables idempotently:
+
+```bash
+uv pip install --python .venv/bin/python -r backend/requirements.txt
+.venv/bin/python scripts/migrate_sqlite_to_mongodb.py
+```
+
+The script opens SQLite read-only, upserts by stable record IDs, reports source
+and destination counts, and validates migrated fields. It never deletes the
+SQLite file or MongoDB records. To migrate another SQLite copy, pass
+`--sqlite /path/to/investigations.sqlite3`.
 
 ## Optional Ollama setup
 

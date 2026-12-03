@@ -118,7 +118,9 @@ Common settings:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `SENTINEL_DATA_DIR` | `./data` | Existing project data directory |
-| `SENTINEL_INVESTIGATION_DB` | `./data/investigations.sqlite3` | SQLite investigation store |
+| `SENTINEL_INVESTIGATION_DB` | `./data/investigations.sqlite3` | Legacy SQLite migration source path (application writes use MongoDB) |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017` | Local MongoDB connection |
+| `MONGODB_DATABASE` | `sentinelp2p` | Application database name |
 | `SENTINEL_API_HOST` | `127.0.0.1` | Local API bind address |
 | `SENTINEL_API_PORT` | `8000` | API and React application port |
 | `SENTINEL_STREAMLIT_PORT` | `8501` | Optional Streamlit port |
@@ -188,11 +190,24 @@ identity before signaling it; they do not stop unrelated applications.
 ## Data preservation and backup
 
 Setup reads existing datasets and artifacts but does not regenerate CSVs,
-train or overwrite models, initialize/replace SQLite databases, or alter
-vector data. Keep independent backups of local business records,
-`data/investigations.sqlite3`, vector stores, and generated artifacts. SQLite
-WAL/SHM files are runtime state and should be backed up using a consistent
-SQLite backup method rather than copied while writes are active.
+train or overwrite models, or alter vector data. The application now writes
+investigations, evidence, invoice uploads, and extracted pages to local MongoDB.
+The legacy `data/investigations.sqlite3` is never modified by the application;
+back it up before running the explicit SQLite-to-Mongo migration. Back up the
+MongoDB database independently (for example with `mongodump`) along with
+datasets, vector stores, and generated artifacts.
+
+## Administrator authentication
+
+Copy `.env.example` to `.env` only if `.env` does not already exist. Set a
+random `JWT_SECRET` (at least 32 characters; `openssl rand -hex 32` is suitable),
+set the single `ADMIN_USERNAME`, and generate `ADMIN_PASSWORD_HASH` by running
+`python scripts/generate_admin_password_hash.py` from the repository root. The
+script prompts without echoing the password and prints an Argon2id hash for
+your local `.env`; never put the plaintext password in configuration. Local
+HTTP defaults to an HttpOnly, SameSite=Lax cookie with `AUTH_COOKIE_SECURE=false`.
+Set `AUTH_COOKIE_SECURE=true` when serving over HTTPS. No registration flow or
+additional user accounts are provided.
 
 The root `.gitignore` excludes local environments, secrets, runtime state,
 databases, caches, and generated model outputs. It deliberately does not

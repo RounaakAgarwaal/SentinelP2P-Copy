@@ -1,4 +1,4 @@
-"""Read-only dashboard aggregations over the existing CSV and SQLite artifacts."""
+"""Read-only dashboard aggregations over existing CSV artifacts and MongoDB records."""
 
 from __future__ import annotations
 

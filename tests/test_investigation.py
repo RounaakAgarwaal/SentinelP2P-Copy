@@ -26,6 +26,7 @@ from src.investigation.storage import (
     list_investigations,
     update_investigation,
 )
+from tests.mongo_test_support import use_mongo_test_database
 
 
 def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
@@ -37,6 +38,7 @@ def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
 
 class InvestigationTests(unittest.TestCase):
     def setUp(self) -> None:
+        use_mongo_test_database()
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.data = self.root / "data"

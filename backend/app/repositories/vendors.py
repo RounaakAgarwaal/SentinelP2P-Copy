@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import sqlite3
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from pymongo.errors import PyMongoError
+from src.persistence.mongodb import MongoUnavailableError, get_database
 
 from app.repositories.dashboard import CsvTable
 from app.repositories.invoices import InvoiceRepository, RULE_LABELS, _bool, _number, _text
@@ -185,40 +185,21 @@ class VendorRepository:
         }
 
     def investigations_for_vendor(self, vendor_id: str) -> dict[str, Any]:
-        if not self.investigation_db.is_file():
-            return {"available": False, "investigations": [], "reason": "database_missing"}
-        uri = f"file:{quote(str(self.investigation_db.resolve()))}?mode=ro"
         try:
-            with sqlite3.connect(uri, uri=True, timeout=2.0) as connection:
-                connection.row_factory = sqlite3.Row
-                investigation_columns = {row[1] for row in connection.execute("PRAGMA table_info(investigations)")}
-                if not {"investigation_id", "vendor_id", "invoice_id", "status", "created_at", "completed_at"}.issubset(investigation_columns):
-                    return {"available": False, "investigations": [], "reason": "investigation_schema_incomplete"}
-                rows = connection.execute("SELECT * FROM investigations WHERE vendor_id = ? ORDER BY created_at DESC", (vendor_id,)).fetchall()
-                table_names = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                evidence_columns = {row[1] for row in connection.execute("PRAGMA table_info(evidence)")} if "evidence" in table_names else set()
-                has_evidence_schema = {"evidence_id", "investigation_id", "check_type", "finding", "verification_status", "source_type", "created_at"}.issubset(evidence_columns)
-                result = []
-                for row in rows:
-                    case = dict(row)
-                    evidence_rows = []
-                    if has_evidence_schema:
-                        for evidence_row in connection.execute("SELECT * FROM evidence WHERE investigation_id = ? ORDER BY created_at, evidence_id", (case["investigation_id"],)):
-                            evidence = dict(evidence_row)
-                            evidence.setdefault("source_url", None)
-                            evidence.setdefault("retrieved_at", None)
-                            raw = evidence.get("matched_entity")
-                            if raw:
-                                try:
-                                    import json
-                                    evidence["matched_entity"] = json.loads(raw)
-                                except (TypeError, ValueError):
-                                    evidence["matched_entity"] = None
-                            evidence_rows.append(evidence)
-                    case["evidence"] = evidence_rows
-                    result.append(case)
+            db = get_database(self.investigation_db)
+            rows = db.investigations.find({"vendor_id": vendor_id}, {"_id": 0}).sort("created_at", -1)
+            result = []
+            for raw_case in rows:
+                case = dict(raw_case)
+                case["evidence"] = list(db.evidence.find(
+                    {"investigation_id": case["investigation_id"]}, {"_id": 0}
+                ).sort([("created_at", 1), ("evidence_id", 1)]))
+                for evidence in case["evidence"]:
+                    evidence.setdefault("source_url", None)
+                    evidence.setdefault("retrieved_at", None)
+                result.append(case)
             return {"available": True, "investigations": result, "reason": None}
-        except sqlite3.Error:
+        except (MongoUnavailableError, PyMongoError):
             return {"available": False, "investigations": [], "reason": "database_unavailable"}
 
     def existing_open_investigation(self, vendor_id: str) -> dict[str, Any] | None:
