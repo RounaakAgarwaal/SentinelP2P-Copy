@@ -12,14 +12,12 @@ import PlaceholderPage from '@/pages/PlaceholderPage'
 import type { ApiConnectionState } from '@/types/api'
 import { cn } from '@/utils/cn'
 
-const navigation: { label: string; icon: IconName }[] = [
-  { label: 'Dashboard', icon: 'dashboard' },
-  { label: 'Invoice Intelligence', icon: 'invoice' },
-  { label: 'Vendor Intelligence', icon: 'vendor' },
-  { label: 'Vendor Network', icon: 'network' },
-  { label: 'Sentinel AI', icon: 'sparkles' },
-  { label: 'Risk & Model Analytics', icon: 'analytics' },
-  { label: 'Settings', icon: 'settings' },
+const navigation: { label: string; page: string; icon: IconName }[] = [
+  { label: 'Dashboard', page: 'Dashboard', icon: 'dashboard' },
+  { label: 'Invoices', page: 'Invoice Intelligence', icon: 'invoice' },
+  { label: 'Vendors', page: 'Vendor Intelligence', icon: 'vendor' },
+  { label: 'Network', page: 'Vendor Network', icon: 'network' },
+  { label: 'AI Assistant', page: 'Sentinel AI', icon: 'sparkles' },
 ]
 
 type AppShellProps = { apiState: ApiConnectionState; apiMessage?: string; username: string; onLogout: () => Promise<void> }
@@ -29,7 +27,7 @@ export default function AppShell({ apiState, apiMessage, username, onLogout }: A
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const pageTitle = activePage
+  const pageTitle = navigation.find((item) => item.page === activePage)?.label ?? activePage
   const apiLabel = apiState === 'connected' ? 'API connected' : apiState === 'checking' ? 'Checking API' : 'API unavailable'
 
   function navigate(page: string) {
@@ -62,9 +60,9 @@ export default function AppShell({ apiState, apiMessage, username, onLogout }: A
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Main navigation">
           <p className={cn('mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.15em] text-muted-foreground/80', collapsed && 'lg:hidden')}>Workspace</p>
           {navigation.map((item) => {
-            const active = activePage === item.label
+            const active = activePage === item.page
             return (
-              <button key={item.label} type="button" onClick={() => navigate(item.label)} aria-current={active ? 'page' : undefined}
+              <button key={item.page} type="button" onClick={() => navigate(item.page)} aria-current={active ? 'page' : undefined}
                 title={collapsed ? item.label : undefined}
                 className={cn('group flex h-10 w-full items-center gap-3 rounded-md px-3 text-left text-[13px] font-medium transition-colors',
                   active ? 'bg-primary/10 text-[#945d40]' : 'text-muted-foreground hover:bg-background hover:text-foreground',
@@ -81,7 +79,7 @@ export default function AppShell({ apiState, apiMessage, username, onLogout }: A
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#e9ded0] text-xs font-semibold text-[#74553f]">U</span>
             <div className={cn('min-w-0', collapsed && 'lg:hidden')}>
               <p className="truncate text-xs font-medium">{username}</p>
-              <button type="button" onClick={() => void onLogout()} className="mt-1 text-[11px] font-medium text-primary hover:underline">Sign out</button>
+              <p className="truncate text-[11px] text-muted-foreground">Administrator</p>
             </div>
           </div>
         </div>
@@ -94,7 +92,7 @@ export default function AppShell({ apiState, apiMessage, username, onLogout }: A
           </Button>
           <div className="min-w-0 flex-1">
             <div className="hidden items-center gap-2 text-[11px] text-muted-foreground sm:flex">
-              <span>SentinelP2P</span><Icon name="chevron-right" size={13} /><span>{activePage}</span>
+              <span>SentinelP2P</span><Icon name="chevron-right" size={13} /><span>{pageTitle}</span>
             </div>
             <h1 className="truncate text-sm font-semibold sm:mt-1">{pageTitle}</h1>
           </div>
@@ -108,7 +106,8 @@ export default function AppShell({ apiState, apiMessage, username, onLogout }: A
           <Button variant="ghost" size="icon" aria-label="Notifications (placeholder)" title="Notifications are not configured" className="relative text-muted-foreground">
             <Icon name="bell" size={18} />
           </Button>
-          <button type="button" aria-label="User profile placeholder" className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-xs font-semibold text-foreground">U</button>
+          <span className="hidden max-w-28 truncate text-xs font-medium text-muted-foreground sm:block" title={username}>{username}</span>
+          <Button variant="ghost" size="sm" onClick={() => void onLogout()} className="shrink-0 text-xs text-muted-foreground">Sign out</Button>
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
