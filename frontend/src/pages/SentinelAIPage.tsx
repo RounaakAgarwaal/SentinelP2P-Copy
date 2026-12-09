@@ -77,18 +77,18 @@ function EvidenceCard({ source, cited }: { source: AIChatSource; cited: boolean 
   const verification = source.fields.verification_status
   const sourceUrl = safeSourceUrl(source)
   return (
-    <details className="group rounded-lg border border-border bg-white">
+    <details className="group rounded-lg border border-border bg-surface transition-colors hover:border-ai-accent/30">
       <summary className="flex cursor-pointer list-none items-start justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-[#78917d]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#58735d]">{source.source_type.replaceAll('_', ' ')}</span>
-            {cited && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-[#945d40]">Cited</span>}
-            {typeof verification === 'string' && <span className="rounded-full bg-[#d9b66f]/20 px-2 py-0.5 text-[10px] font-medium text-[#765f2d]">{verification.replaceAll('_', ' ')}</span>}
+            <span className="rounded-full bg-sage/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sage">{source.source_type.replaceAll('_', ' ')}</span>
+            {cited && <span className="rounded-full bg-ai-secondary/10 px-2 py-0.5 text-[10px] font-medium text-ai-secondary">Cited</span>}
+            {typeof verification === 'string' && <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning">{verification.replaceAll('_', ' ')}</span>}
           </div>
           <p className="mt-2 truncate font-mono text-xs text-foreground">{source.source_id}</p>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             {summary.map(([key, value]) => <span key={key} className="text-xs text-muted-foreground"><span className="capitalize">{key}:</span> {shortValue(value)}</span>)}
-            {sourceUrl && <a className="inline-flex items-center gap-1 text-xs font-medium text-[#945d40] hover:underline" href={sourceUrl} target="_blank" rel="noreferrer">Source URL <Icon name="external" size={12} /></a>}
+            {sourceUrl && <a className="inline-flex items-center gap-1 text-xs font-medium text-ai-secondary hover:underline" href={sourceUrl} target="_blank" rel="noreferrer">Source URL <Icon name="external" size={12} /></a>}
           </div>
         </div>
         <Icon name="chevron-down" size={16} className="mt-1 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
@@ -116,7 +116,7 @@ function AvailabilityNote({ response }: { response: AIChatResponse }) {
       .map(([name, status]) => `${group}: ${name}${isRecord(status) && status.reason ? ` (${String(status.reason).replaceAll('_', ' ')})` : ''}`)
   })
   return (
-    <div className={cn('mt-3 rounded-lg border px-3.5 py-3 text-xs leading-5', unavailable ? 'border-[#d9b66f]/50 bg-[#d9b66f]/10 text-[#6e5a30]' : 'border-border bg-background text-muted-foreground')}>
+    <div className={cn('mt-3 rounded-lg border px-3.5 py-3 text-xs leading-5', unavailable ? 'border-warning/30 bg-warning/10 text-warning' : 'border-border bg-background text-muted-foreground')}>
       <p className="font-medium">{unavailable ? 'Some information sources are unavailable.' : 'No matching records were returned.'}</p>
       <p className="mt-0.5">{unavailable ? 'This limits what can be checked; it is not a negative finding.' : 'No match in the retrieved data does not establish that an event or relationship is absent.'}</p>
       {sources.length > 0 && <ul className="mt-2 list-inside list-disc">{sources.map((item) => <li key={item}>{item}</li>)}</ul>}
@@ -130,24 +130,24 @@ function AssistantContent({ response }: { response: AIChatResponse }) {
     return <p className="text-sm leading-6">{response.answer ?? response.message}</p>
   }
   if (response.status === 'entity_not_found') {
-    return <div role="status" className="rounded-lg border border-[#d9b66f]/50 bg-[#d9b66f]/10 p-3.5 text-sm leading-6 text-[#66552f]"><p className="font-semibold">Record not found</p><p className="mt-1">{response.message}</p></div>
+    return <div role="status" className="rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm leading-6 text-warning"><p className="font-semibold">Record not found</p><p className="mt-1">{response.message}</p></div>
   }
   if (category === 'payment_decision_refusal') {
-    return <div role="status" className="rounded-lg border border-[#d9b66f]/50 bg-[#d9b66f]/10 p-3.5 text-sm leading-6 text-[#66552f]"><p className="font-semibold text-foreground">Human review required</p><p className="mt-1">{response.message}</p></div>
+    return <div role="status" className="rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm leading-6 text-warning"><p className="font-semibold text-foreground">Human review required</p><p className="mt-1">{response.message}</p></div>
   }
   if (category === 'unsupported_question') {
     return <div role="status" className="rounded-lg border border-border bg-background p-3.5 text-sm leading-6 text-muted-foreground"><p className="font-semibold text-foreground">Question outside supported records</p><p className="mt-1">{response.message}</p></div>
   }
   if (response.status === 'provider_not_configured') {
     return (
-      <div className="rounded-lg border border-[#d9b66f]/50 bg-[#d9b66f]/10 p-3.5 text-sm leading-6 text-[#66552f]">
+      <div className="rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm leading-6 text-warning">
         <p className="font-semibold">Answer generation is not configured</p>
         <p className="mt-1">{response.retrieval_status === 'matched' ? 'Evidence retrieval succeeded.' : 'Evidence retrieval did not find matching records or some sources are unavailable.'} The conversational answer provider has not been configured, so no AI answer was generated.</p>
       </div>
     )
   }
   if (response.status === 'grounding_failed') {
-    return <div role="alert" className="rounded-lg border border-[#c77d65]/40 bg-[#c77d65]/10 p-3.5 text-sm leading-6 text-[#754638]">{response.message}</div>
+    return <div role="alert" className="rounded-lg border border-critical/30 bg-critical/10 p-3.5 text-sm leading-6 text-critical">{response.message}</div>
   }
   return response.answer ? <p className="whitespace-pre-wrap text-sm leading-6">{response.answer}</p> : <p className="text-sm leading-6 text-muted-foreground">{response.message}</p>
 }
@@ -211,7 +211,7 @@ export default function SentinelAIPage({ apiState }: { apiState: ApiConnectionSt
   }
 
   return (
-    <div>
+    <div className="space-y-5 sm:space-y-6">
       <PageHeader
         eyebrow="Workspace"
         title="Sentinel AI"
@@ -222,24 +222,24 @@ export default function SentinelAIPage({ apiState }: { apiState: ApiConnectionSt
         </div>}
       />
 
-      <Card className="overflow-hidden">
-        <div ref={scrollRef} className="h-[min(68vh,720px)] min-h-[400px] space-y-5 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7" aria-live="polite">
+      <Card className="overflow-hidden border-ai-accent/15">
+        <div ref={scrollRef} className="h-[min(68vh,720px)] min-h-[400px] bg-background/40 space-y-5 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7" aria-live="polite">
           {turns.length === 0 ? (
             <div className="mx-auto max-w-3xl py-5 sm:py-10">
-              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Icon name="sparkles" size={24} /></div>
+              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-ai-accent/10 text-ai-accent"><Icon name="sparkles" size={24} /></div>
               <h2 className="mt-4 text-center text-xl font-semibold tracking-tight">Hello! I’m Sentinel AI.</h2>
               <p className="mx-auto mt-2 max-w-2xl text-center text-sm leading-6 text-muted-foreground">I can help you investigate invoices, understand vendor relationships, review detection signals, and explore supporting evidence.</p>
               <div className="mt-7 grid gap-2 sm:grid-cols-2">
-                {suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => setDraft(suggestion)} className="group flex min-h-12 items-center justify-between gap-3 rounded-lg border border-border bg-white px-4 py-3 text-left text-xs leading-5 text-foreground transition-colors hover:border-primary/40 hover:bg-primary/[0.03]">
-                  <span>{suggestion}</span><Icon name="arrow-up-right" size={15} className="shrink-0 text-muted-foreground group-hover:text-primary" />
+                {suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => setDraft(suggestion)} className="group flex min-h-12 items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-left text-xs leading-5 text-foreground transition-colors hover:border-ai-accent/40 hover:bg-ai-accent/5">
+                  <span>{suggestion}</span><Icon name="arrow-up-right" size={15} className="shrink-0 text-muted-foreground group-hover:text-ai-accent" />
                 </button>)}
               </div>
             </div>
           ) : turns.map((turn) => (
             <article key={turn.id} className={cn('flex gap-3', turn.role === 'user' ? 'justify-end' : 'justify-start')}>
-              {turn.role === 'assistant' && <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon name="sparkles" size={16} /></div>}
+              {turn.role === 'assistant' && <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-ai-accent/10 text-ai-accent"><Icon name="sparkles" size={16} /></div>}
               <div className={cn('min-w-0 max-w-[92%] sm:max-w-[82%]', turn.role === 'user' && 'flex flex-col items-end')}>
-                <div className={cn('rounded-2xl px-4 py-3', turn.role === 'user' ? 'rounded-tr-sm bg-[#b77952] text-white' : 'w-full rounded-tl-sm border border-border bg-white text-foreground')}>
+                <div className={cn('rounded-2xl px-4 py-3', turn.role === 'user' ? 'rounded-tr-sm bg-primary text-primary-foreground' : 'w-full rounded-tl-sm border border-border bg-surface-elevated text-foreground')}>
                   {turn.role === 'user' ? <p className="whitespace-pre-wrap text-sm leading-6">{turn.content}</p> : turn.response ? <AssistantContent response={turn.response} /> : <p className="text-sm leading-6">{turn.content}</p>}
                 </div>
                 <p className="mt-1.5 px-1 text-[10px] text-muted-foreground">{turn.role === 'user' ? 'You' : 'Sentinel AI'} · {turn.createdAt}</p>
@@ -247,7 +247,7 @@ export default function SentinelAIPage({ apiState }: { apiState: ApiConnectionSt
                   <AvailabilityNote response={turn.response} />
                   {turn.response.citations.length > 0 && <div className="flex flex-wrap items-center gap-1.5" aria-label="Citations">
                     <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Citations</span>
-                    {turn.response.citations.map((citation) => <a key={citation.source_id} href={`#${encodeURIComponent(citation.source_id)}`} className="rounded-md border border-border bg-white px-2 py-1 font-mono text-[10px] text-[#945d40] hover:bg-primary/5">{citation.source_id}</a>)}
+                    {turn.response.citations.map((citation) => <a key={citation.source_id} href={`#${encodeURIComponent(citation.source_id)}`} className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] text-ai-secondary hover:bg-ai-secondary/10">{citation.source_id}</a>)}
                   </div>}
                   <div>
                     <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-muted-foreground">Retrieved evidence · {turn.response.sources.length}</h3>
@@ -259,16 +259,16 @@ export default function SentinelAIPage({ apiState }: { apiState: ApiConnectionSt
                   </div>
                 </div>}
               </div>
-              {turn.role === 'user' && <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-white text-[11px] font-semibold text-muted-foreground">You</div>}
+              {turn.role === 'user' && <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-[11px] font-semibold text-muted-foreground">You</div>}
             </article>
           ))}
-          {pending && <div className="flex items-start gap-3"><div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon name="sparkles" size={16} /></div><div className="w-full max-w-md"><LoadingState label="Retrieving supporting records…" /></div></div>}
+          {pending && <div className="flex items-start gap-3"><div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ai-accent/10 text-ai-accent"><Icon name="sparkles" size={16} /></div><div className="w-full max-w-md"><LoadingState label="Retrieving supporting records…" /></div></div>}
         </div>
-        <div className="border-t border-border bg-[#fffefa] p-3 sm:p-4">
-          {error && <div role="alert" className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-[#c77d65]/40 bg-[#c77d65]/10 px-3.5 py-2.5 text-xs text-[#754638]"><span>{error}</span><button type="button" onClick={() => setError(null)} aria-label="Dismiss error"><Icon name="close" size={14} /></button></div>}
-          <form onSubmit={(event) => void sendMessage(event)} className="flex items-end gap-2 rounded-xl border border-input bg-white p-2 shadow-card focus-within:border-primary/60">
+        <div className="border-t border-border bg-surface-elevated p-3 sm:p-4">
+          {error && <div role="alert" className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-critical/30 bg-critical/10 px-3.5 py-2.5 text-xs text-critical"><span>{error}</span><button type="button" onClick={() => setError(null)} aria-label="Dismiss error"><Icon name="close" size={14} /></button></div>}
+          <form onSubmit={(event) => void sendMessage(event)} className="flex items-end gap-2 rounded-xl border border-input bg-background p-2 shadow-card focus-within:border-ai-accent/60">
             <label className="sr-only" htmlFor="sentinel-ai-message">Message Sentinel AI</label>
-            <textarea id="sentinel-ai-message" rows={2} maxLength={4000} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKeyDown} placeholder="Ask about an invoice, vendor, relationship, or investigation evidence…" disabled={pending} className="max-h-40 min-h-11 flex-1 resize-y bg-transparent px-2 py-2 text-sm leading-5 outline-none placeholder:text-muted-foreground/80 disabled:opacity-60" />
+            <textarea id="sentinel-ai-message" rows={2} maxLength={4000} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleKeyDown} placeholder="Ask about an invoice, vendor, relationship, or investigation evidence…" disabled={pending} className="max-h-40 min-h-11 flex-1 resize-y bg-transparent text-foreground px-2 py-2 text-sm leading-5 outline-none placeholder:text-muted-foreground/80 disabled:opacity-60" />
             <Button type="submit" size="sm" disabled={pending || !draft.trim()} className="mb-0.5"><span className="hidden sm:inline">Send</span><Icon name="arrow-up-right" size={15} className="rotate-45" /><span className="sr-only sm:hidden">Send</span></Button>
           </form>
           <p className="mt-2 px-1 text-[10px] leading-4 text-muted-foreground">Enter to send · Shift+Enter for a new line. Retrieved signals and evidence support auditor review; they are not fraud or payment decisions.</p>
