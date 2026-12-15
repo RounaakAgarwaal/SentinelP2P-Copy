@@ -26,7 +26,15 @@ import type {
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
 async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(input, { ...init, credentials: 'include' })
+  const headers = new Headers(init.headers)
+  const method = (init.method || 'GET').toUpperCase()
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && typeof document !== 'undefined') {
+    const csrfCookie = document.cookie
+      .split('; ')
+      .find((item) => item.startsWith('sentinel_csrf='))
+    if (csrfCookie) headers.set('X-CSRF-Token', decodeURIComponent(csrfCookie.split('=').slice(1).join('=')))
+  }
+  const response = await fetch(input, { ...init, headers, credentials: 'include' })
   if (response.status === 401 && typeof window !== 'undefined') {
     window.dispatchEvent(new Event('sentinel:unauthorized'))
   }
@@ -36,6 +44,82 @@ async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = 
 export interface AuthResponse {
   authenticated: boolean
   username?: string | null
+  role?: string | null
+  organization_id?: string | null
+}
+
+export interface PlatformCompany {
+  organization_id: string
+  name: string
+  active: boolean
+  synthetic: boolean
+  created_at: string | null
+  record_counts: Record<'invoices' | 'vendors' | 'employees' | 'purchase_orders' | 'contracts', number>
+  total_records: number
+}
+
+export async function getPlatformCompanies(): Promise<{ companies: PlatformCompany[]; total: number }> {
+  return getJson('/platform/companies')
+}
+
+export async function getPlatformCompanyRecords(
+  organizationId: string,
+  dataset: string,
+  limit: number,
+  offset: number,
+): Promise<{ organization_id: string; company_name: string; dataset: string; records: Record<string, unknown>[]; total: number }> {
+  const query = new URLSearchParams({ dataset, limit: String(limit), offset: String(offset) })
+  return getJson(`/platform/companies/${encodeURIComponent(organizationId)}/records?${query}`)
+}
+
+export async function setPlatformCompanyStatus(
+  organizationId: string,
+  active: boolean,
+  reason: string,
+): Promise<{ organization_id: string; active: boolean; changed: boolean }> {
+  const response = await authenticatedFetch(
+    `${API_BASE_URL}/platform/companies/${encodeURIComponent(organizationId)}/status`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active, reason }),
+    },
+  )
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(body?.detail || 'Could not update company status')
+  }
+  return response.json() as Promise<{ organization_id: string; active: boolean; changed: boolean }>
+}
+
+export function setAuthRole(role?: string | null) {
+  if (typeof window !== 'undefined') {
+    if (role) window.localStorage.setItem('sentinel_role', role)
+    else window.localStorage.removeItem('sentinel_role')
+  }
+}
+
+function tenantRequest(path: string): string {
+  if (typeof window !== 'undefined' && window.localStorage.getItem('sentinel_role') !== 'platform_admin') {
+    if (path === '/dashboard/summary') return '/tenant/dashboard/summary'
+    if (path === '/dashboard/risk-distribution') return '/tenant/dashboard/risk-distribution'
+    if (path === '/dashboard/detections') return '/tenant/dashboard/detections'
+    if (path.startsWith('/dashboard/recent-invoices')) return '/tenant/dashboard/recent-invoices'
+    if (path.startsWith('/dashboard/vendors')) return '/tenant/dashboard/vendors'
+    if (path.startsWith('/dashboard/activity')) return '/tenant/dashboard/activity'
+    if (path === '/invoices' || path.startsWith('/invoices?')) return '/tenant/invoices'
+    if (path === '/vendors' || path.startsWith('/vendors?')) return '/tenant/vendors'
+    if (path === '/network' || path.startsWith('/network?')) return '/tenant/network'
+  }
+  return path
+}
+
+export interface CompanyRegistration {
+  company_name: string
+  administrator_name: string
+  business_email: string
+  password: string
+  password_confirmation: string
 }
 
 export async function getCurrentUser(): Promise<AuthResponse> {
@@ -58,8 +142,106 @@ export async function loginAdmin(username: string, password: string): Promise<Au
   return response.json() as Promise<AuthResponse>
 }
 
+export async function loginCompany(businessEmail: string, password: string): Promise<AuthResponse> {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: businessEmail, password }),
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(body?.detail || `Login failed with HTTP ${response.status}`)
+  }
+  return response.json() as Promise<AuthResponse>
+}
+
+export async function registerCompany(payload: CompanyRegistration): Promise<AuthResponse> {
+  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string | object } | null
+    const detail = typeof body?.detail === 'string' ? body.detail : 'Registration failed'
+    throw new Error(detail)
+  }
+  return response.json() as Promise<AuthResponse>
+}
+
+export interface PolicyRule {
+  rule_id: string
+  name: string
+  enabled: boolean
+  threshold?: number | null
+  tolerance?: number | null
+  period_days?: number | null
+  severity: 'low' | 'medium' | 'high' | 'critical'
+  currency?: string | null
+  description?: string | null
+}
+
+export interface PoliciesResponse {
+  organization_id: string
+  version: number
+  status: 'configured' | 'not_configured'
+  rules: PolicyRule[]
+}
+
+export async function getPolicies(): Promise<PoliciesResponse> {
+  return getJson<PoliciesResponse>('/policies')
+}
+
+export async function updatePolicies(rules: PolicyRule[], changeReason: string): Promise<PoliciesResponse> {
+  const response = await authenticatedFetch(`${API_BASE_URL}/policies`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rules, change_reason: changeReason }),
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(body?.detail || 'Policy update failed')
+  }
+  return response.json() as Promise<PoliciesResponse>
+}
+
+export async function testPolicy(ruleId: string, actualValue: number): Promise<Record<string, unknown>> {
+  const response = await authenticatedFetch(`${API_BASE_URL}/policies/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rule_id: ruleId, actual_value: actualValue }),
+  })
+  if (!response.ok) throw new Error('Policy test failed')
+  return response.json() as Promise<Record<string, unknown>>
+}
+
+export async function getDataTemplate(dataset: string): Promise<{ filename: string; csv: string; required_columns: string[] }> {
+  return getJson(`/data/templates/${encodeURIComponent(dataset)}`)
+}
+
+export async function getImportHistory(): Promise<{ items: Array<Record<string, unknown>>; total: number }> {
+  return getJson('/data/history')
+}
+
+export async function importCompanyData(dataset: string, file: File): Promise<Record<string, unknown>> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await authenticatedFetch(`${API_BASE_URL}/data/import/${encodeURIComponent(dataset)}`, {
+    method: 'POST',
+    body: formData,
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(body?.detail || 'Data import failed')
+  }
+  return response.json() as Promise<Record<string, unknown>>
+}
+
 export async function logoutAdmin(): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', credentials: 'include' })
+  setAuthRole(null)
   if (!response.ok) throw new Error(`Logout failed with HTTP ${response.status}`)
 }
 
@@ -70,7 +252,7 @@ export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await authenticatedFetch(`${API_BASE_URL}${path}`, { signal })
+  const response = await authenticatedFetch(`${API_BASE_URL}${tenantRequest(path)}`, { signal })
   if (!response.ok) throw new Error(`Request failed with HTTP ${response.status}`)
   return response.json() as Promise<T>
 }
@@ -187,7 +369,9 @@ export const getNetworkNode = (type: NetworkEntityType, id: string, signal?: Abo
   getJson<NetworkNodeDetail>(`/network/nodes/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, signal)
 
 export async function postAIChat(payload: AIChatRequest, signal?: AbortSignal): Promise<AIChatResponse> {
-  const response = await authenticatedFetch(`${API_BASE_URL}/ai/chat`, {
+  const role = typeof window !== 'undefined' ? window.localStorage.getItem('sentinel_role') : null
+  const path = role && role !== 'platform_admin' ? '/tenant/ai/chat' : '/ai/chat'
+  const response = await authenticatedFetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

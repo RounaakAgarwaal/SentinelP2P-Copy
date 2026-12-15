@@ -4,9 +4,12 @@ import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import type { CompanyRegistration } from '@/services/api'
 
 type LoginPageProps = {
   onLogin: (username: string, password: string) => Promise<void>
+  onCompanyLogin: (email: string, password: string) => Promise<void>
+  onRegister: (payload: CompanyRegistration) => Promise<void>
   error?: string
 }
 
@@ -33,10 +36,17 @@ const features = [
 
 export default function LoginPage({
   onLogin,
+  onCompanyLogin,
+  onRegister,
   error,
 }: LoginPageProps) {
+  const [mode, setMode] = useState<'legacy' | 'company' | 'register'>('legacy')
   const [username, setUsername] = useState('')
+  const [companyName, setCompanyName] = useState('')
+  const [administratorName, setAdministratorName] = useState('')
+  const [businessEmail, setBusinessEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
@@ -50,7 +60,19 @@ export default function LoginPage({
     setSubmitting(true)
 
     try {
-      await onLogin(username, password)
+      if (mode === 'register') {
+        await onRegister({
+          company_name: companyName,
+          administrator_name: administratorName,
+          business_email: businessEmail,
+          password,
+          password_confirmation: passwordConfirmation,
+        })
+      } else if (mode === 'company') {
+        await onCompanyLogin(username, password)
+      } else {
+        await onLogin(username, password)
+      }
     } catch (caught) {
       setFormError(
         caught instanceof Error
@@ -245,45 +267,101 @@ export default function LoginPage({
 
             <div className="mb-7">
               <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-ai-accent">
-                Administrator workspace
+                {mode === 'register' ? 'Company onboarding' : 'Workspace access'}
               </p>
 
               <h2 className="text-3xl font-bold tracking-tight">
-                Welcome back
+                {mode === 'register' ? 'Create your company' : 'Welcome back'}
               </h2>
 
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                Enter your credentials to access SentinelP2P.
+                {mode === 'register'
+                  ? 'Register an isolated workspace for your organization.'
+                  : 'Enter your credentials to access SentinelP2P.'}
               </p>
             </div>
 
             <Card className="rounded-2xl border border-border bg-surface p-6 shadow-xl sm:p-8">
 
               <form className="space-y-5" onSubmit={submit}>
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-background p-1">
+                  {([
+                    ['legacy', 'Administrator'],
+                    ['company', 'Company'],
+                    ['register', 'Register'],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        setMode(value)
+                        setFormError('')
+                      }}
+                      className={`rounded-md px-2 py-2 text-xs font-medium transition-colors ${
+                        mode === value
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {mode === 'register' && (
+                  <>
+                    <div className="space-y-2">
+                      <label htmlFor="company-name" className="text-sm font-medium">Company name</label>
+                      <Input id="company-name" value={companyName} onChange={(event) => setCompanyName(event.target.value)} disabled={submitting} className="h-12 bg-background" required />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="administrator-name" className="text-sm font-medium">Administrator name</label>
+                      <Input id="administrator-name" value={administratorName} onChange={(event) => setAdministratorName(event.target.value)} disabled={submitting} className="h-12 bg-background" required />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="register-email" className="text-sm font-medium">Business email</label>
+                      <Input id="register-email" type="email" value={businessEmail} onChange={(event) => setBusinessEmail(event.target.value)} disabled={submitting} className="h-12 bg-background" required />
+                    </div>
+                  </>
+                )}
 
                 <div className="space-y-2">
                   <label
                     htmlFor="admin-username"
                     className="text-sm font-medium"
                   >
-                    Username
+                    {mode === 'company' ? 'Business email' : mode === 'register' ? 'Password' : 'Username'}
                   </label>
 
-                  <Input
-                    id="admin-username"
-                    autoComplete="username"
-                    placeholder="Enter your username"
-                    value={username}
-                    onChange={(event) =>
-                      setUsername(event.target.value)
-                    }
-                    disabled={submitting}
-                    className="h-12 bg-background"
-                    required
-                  />
+                  {mode === 'register' ? (
+                    <Input
+                      id="admin-username"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="At least 12 characters"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      disabled={submitting}
+                      className="h-12 bg-background"
+                      minLength={12}
+                      required
+                    />
+                  ) : (
+                    <Input
+                      id="admin-username"
+                      type={mode === 'company' ? 'email' : 'text'}
+                      autoComplete={mode === 'company' ? 'email' : 'username'}
+                      placeholder={mode === 'company' ? 'you@company.com' : 'Enter your username'}
+                      value={username}
+                      onChange={(event) => setUsername(event.target.value)}
+                      disabled={submitting}
+                      className="h-12 bg-background"
+                      required
+                    />
+                  )}
                 </div>
 
-                <div className="space-y-2">
+                {mode !== 'register' && <div className="space-y-2">
                   <label
                     htmlFor="admin-password"
                     className="text-sm font-medium"
@@ -321,7 +399,25 @@ export default function LoginPage({
                       {showPassword ? 'Hide' : 'Show'}
                     </button>
                   </div>
-                </div>
+                </div>}
+
+                {mode === 'register' && (
+                  <div className="space-y-2">
+                    <label htmlFor="password-confirmation" className="text-sm font-medium">Confirm password</label>
+                    <Input
+                      id="password-confirmation"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="Repeat your password"
+                      value={passwordConfirmation}
+                      onChange={(event) => setPasswordConfirmation(event.target.value)}
+                      disabled={submitting}
+                      className="h-12 bg-background"
+                      minLength={12}
+                      required
+                    />
+                  </div>
+                )}
 
                 {(formError || error) && (
                   <div
@@ -343,10 +439,10 @@ export default function LoginPage({
                         aria-hidden="true"
                         className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent"
                       />
-                      Signing in...
+                      {mode === 'register' ? 'Creating workspace...' : 'Signing in...'}
                     </span>
                   ) : (
-                    'Sign in'
+                    mode === 'register' ? 'Create company workspace' : 'Sign in'
                   )}
                 </Button>
 

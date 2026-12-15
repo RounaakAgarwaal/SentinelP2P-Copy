@@ -3,10 +3,12 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from pymongo.errors import PyMongoError
 
 from app.api.routes import router as api_router
 from app.core.config import PROJECT_ROOT, settings
 from app.services.auth import configuration_ready, decode_access_token
+from src.persistence.mongodb import MongoUnavailableError, get_database
 
 app = FastAPI(title=settings.title)
 app.add_middleware(
@@ -18,8 +20,8 @@ app.add_middleware(
 )
 
 
-class AdminAuthenticationMiddleware:
-    """Require a valid admin cookie except on health, login, and logout routes."""
+class AuthenticationMiddleware:
+    """Require a valid session for protected API routes."""
 
     def __init__(self, app):  # noqa: ANN001
         self.app = app
@@ -30,8 +32,29 @@ class AdminAuthenticationMiddleware:
             path = request.url.path
             # Logout only clears the client cookie, so keep it callable even if a
             # token has expired and is already rejected by protected endpoints.
-            public_paths = {"/api/health", "/api/auth/login", "/api/auth/logout"}
-            if path.startswith("/api/") and path not in public_paths and request.method != "OPTIONS":
+            public_paths = {
+                "/api/health",
+                "/api/auth/login",
+                "/api/auth/register",
+                "/api/auth/logout",
+            }
+            protected_prefixes = (
+                "/api/auth",
+                "/api/dashboard",
+                "/api/invoices",
+                "/api/vendors",
+                "/api/network",
+                "/api/ai",
+                "/api/policies",
+                "/api/data",
+                "/api/tenant",
+                "/api/platform",
+            )
+            known_api_path = any(
+                path == prefix or path.startswith(prefix + "/")
+                for prefix in protected_prefixes
+            )
+            if known_api_path and path not in public_paths and request.method != "OPTIONS":
                 if not configuration_ready():
                     response = JSONResponse(
                         status_code=503,
@@ -45,15 +68,69 @@ class AdminAuthenticationMiddleware:
                     await response(scope, receive, send)
                     return
                 try:
-                    decode_access_token(token)
+                    payload = decode_access_token(token)
                 except HTTPException as exc:
                     response = JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
                     await response(scope, receive, send)
                     return
+                role = payload.get("role")
+                allowed_company_paths = (
+                    path.startswith("/api/auth/")
+                    or path.startswith("/api/policies")
+                    or path.startswith("/api/data")
+                    or path.startswith("/api/tenant/")
+                )
+                platform_path = path.startswith("/api/platform/")
+                if role != "platform_admin" and not allowed_company_paths and not platform_path:
+                    response = JSONResponse(
+                        status_code=403,
+                        content={"detail": "This workspace endpoint is not tenant-enabled yet"},
+                    )
+                    await response(scope, receive, send)
+                    return
+                if role != "platform_admin":
+                    try:
+                        organization_id = payload.get("organization_id")
+                        user_id = payload.get("user_id")
+                        if not organization_id or not user_id:
+                            raise HTTPException(status_code=401, detail="Authentication required")
+                        db = get_database()
+                        organization = db.organizations.find_one({
+                            "organization_id": organization_id,
+                            "active": True,
+                        }, {"_id": 1})
+                        user = db.users.find_one({
+                            "user_id": user_id,
+                            "organization_id": organization_id,
+                            "active": True,
+                        }, {"_id": 1})
+                        if not organization or not user:
+                            raise HTTPException(status_code=401, detail="Organization access is inactive")
+                    except HTTPException as exc:
+                        response = JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+                        await response(scope, receive, send)
+                        return
+                    except (MongoUnavailableError, PyMongoError):
+                        response = JSONResponse(
+                            status_code=503,
+                            content={"detail": "Organization membership could not be verified"},
+                        )
+                        await response(scope, receive, send)
+                        return
+                if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+                    csrf_cookie = request.cookies.get("sentinel_csrf")
+                    csrf_header = request.headers.get("x-csrf-token")
+                    if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
+                        response = JSONResponse(
+                            status_code=403,
+                            content={"detail": "CSRF validation failed"},
+                        )
+                        await response(scope, receive, send)
+                        return
         await self.app(scope, receive, send)
 
 
-app.add_middleware(AdminAuthenticationMiddleware)
+app.add_middleware(AuthenticationMiddleware)
 
 app.include_router(api_router, prefix="/api")
 

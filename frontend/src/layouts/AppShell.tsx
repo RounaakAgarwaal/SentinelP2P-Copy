@@ -12,6 +12,8 @@ const InvoiceIntelligencePage = lazy(() => import('@/pages/InvoiceIntelligencePa
 const VendorIntelligencePage = lazy(() => import('@/pages/VendorIntelligencePage'))
 const VendorNetworkPage = lazy(() => import('@/pages/VendorNetworkPage'))
 const SentinelAIPage = lazy(() => import('@/pages/SentinelAIPage'))
+const PolicyManagementPage = lazy(() => import('@/pages/PolicyManagementPage'))
+const DataManagementPage = lazy(() => import('@/pages/DataManagementPage'))
 const PlaceholderPage = lazy(() => import('@/pages/PlaceholderPage'))
 
 const navigation: { label: string; page: string; icon: IconName }[] = [
@@ -20,6 +22,8 @@ const navigation: { label: string; page: string; icon: IconName }[] = [
   { label: 'Vendors', page: 'Vendor Intelligence', icon: 'vendor' },
   { label: 'Network', page: 'Vendor Network', icon: 'network' },
   { label: 'AI Assistant', page: 'Sentinel AI', icon: 'sparkles' },
+  { label: 'Policies', page: 'Policy Management', icon: 'settings' },
+  { label: 'Data', page: 'Data Management', icon: 'invoice' },
 ]
 
 type AppShellProps = {
@@ -340,6 +344,10 @@ export default function AppShell({
               <VendorNetworkPage />
             ) : activePage === 'Sentinel AI' ? (
               <SentinelAIPage apiState={apiState} />
+            ) : activePage === 'Policy Management' ? (
+              <PolicyManagementPage />
+            ) : activePage === 'Data Management' ? (
+              <DataManagementPage />
             ) : (
               <PlaceholderPage title={activePage} />
             )}
