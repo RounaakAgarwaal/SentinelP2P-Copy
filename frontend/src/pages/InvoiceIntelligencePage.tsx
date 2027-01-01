@@ -57,7 +57,7 @@ function FieldGrid({ values }: { values: Record<string, unknown> }) {
 function SourceLink({ url }: { url: string | null }) {
   if (!url) return <span className="text-xs text-muted-foreground">No source URL stored</span>
   if (!/^https?:\/\//i.test(url)) return <span className="break-all text-xs text-muted-foreground">{url}</span>
-  return <a href={url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 break-all text-xs text-primary hover:underline">{url}<Icon name="external" size={13} className="shrink-0" /></a>
+  return <a href={url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 break-all text-xs text-primary-hover hover:underline">{url}<Icon name="external" size={13} className="shrink-0" /></a>
 }
 
 function extractedValue(value: string | number | null) {
@@ -91,7 +91,7 @@ function StructuredExtractionResult({ result, model, extractedAt }: {
     ] as [string, string | number | null][] },
   ]
 
-  return <Card className="border-sage/40">
+  return <Card className="border-ai-accent/30">
     <CardHeader className="pb-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><CardTitle>Extracted invoice details</CardTitle><p className="mt-1 text-xs text-muted-foreground">Review extracted values and source pages before using them.</p></div>
@@ -107,7 +107,7 @@ function StructuredExtractionResult({ result, model, extractedAt }: {
 
       <section className="border-t border-border pt-4">
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Line items</h3>
-        {result.line_items.length ? <div className="space-y-3">{result.line_items.map((item, index) => <div key={`line-${index}`} className="rounded-md border border-border p-3">
+        {result.line_items.length ? <div className="space-y-3">{result.line_items.map((item, index) => <div key={`line-${index}`} className="rounded-lg border border-border bg-surface-elevated/30 p-3">
           <p className="mb-3 text-xs font-semibold">Line {index + 1}</p>
           <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2">{(Object.entries(item) as [string, string | number | null][]).map(([name, value]) => <ExtractedField key={name} name={name} value={value} />)}</dl>
         </div>)}</div> : <p className="text-sm text-muted-foreground">Not extracted — requires human review</p>}
@@ -169,14 +169,14 @@ function InvoiceUploadWorkspace() {
     <Card>
       <CardHeader className="pb-3"><CardTitle>Upload an invoice PDF</CardTitle><p className="text-xs text-muted-foreground">The PDF is staged privately, its text is extracted, and local structured extraction runs for human review.</p></CardHeader>
       <CardContent className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <div className="grid gap-3 rounded-lg border border-dashed border-border bg-background p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <div><label htmlFor="invoice-pdf-upload" className="mb-1.5 block text-xs font-medium text-muted-foreground">PDF file</label><Input id="invoice-pdf-upload" type="file" accept="application/pdf,.pdf" disabled={stage !== null} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setError(null); setResult(null); setUploadId(null) }} /></div>
           <Button onClick={() => void processFile()} disabled={!file || stage !== null}><Icon name="plus" size={16} />{stageLabel}</Button>
         </div>
         {file && <p className="break-all text-xs text-muted-foreground">Selected: {file.name}</p>}
         {stage && <div role="status"><LoadingState label={stageLabel} /></div>}
         {uploadId && <p className="text-[11px] text-muted-foreground">Upload ID: {uploadId}</p>}
-        {error && <p role="alert" className="rounded-md bg-critical/10 p-3 text-sm text-[#9d5c49]">{error}</p>}
+        {error && <p role="alert" className="rounded-lg border border-critical/25 bg-critical/10 p-3 text-sm text-critical">{error}</p>}
       </CardContent>
     </Card>
     {result && <StructuredExtractionResult result={result.data} model={result.model} extractedAt={result.extractedAt} />}
@@ -203,7 +203,7 @@ function DetailPanel({
     <Card>
       <CardHeader className="flex-row items-start justify-between gap-3 pb-3">
         <div className="min-w-0"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Invoice inspector</p><CardTitle className="mt-1 break-all text-lg">{detail.invoice_id}</CardTitle><p className="mt-1 text-xs text-muted-foreground">{detail.vendor?.vendor_name ?? detail.vendor_id ?? 'Vendor relationship unavailable'}</p></div>
-        <StatusBadge tone={detail.overall_status === 'Flagged' ? 'warning' : 'sage'}>{detail.overall_status === 'Flagged' ? 'Flagged for review' : detail.overall_status ?? 'Status unavailable'}</StatusBadge>
+        <StatusBadge tone={detail.overall_status === 'Flagged' ? 'warning' : detail.overall_status === 'Clear' ? 'sage' : 'neutral'}>{detail.overall_status === 'Flagged' ? 'Flagged for review' : detail.overall_status ?? 'Status unavailable'}</StatusBadge>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap gap-2">
@@ -222,32 +222,32 @@ function DetailPanel({
       <CardHeader className="pb-3"><CardTitle className="text-sm">Vendor and transaction context</CardTitle></CardHeader>
       <CardContent className="space-y-5">
         <div><h4 className="mb-3 text-xs font-semibold text-muted-foreground">Vendor · {detail.vendor_id ?? 'relationship unavailable'}</h4>{detail.vendor ? <FieldGrid values={detail.vendor} /> : <p className="text-sm text-muted-foreground">{detail.sources.vendors.available ? 'Vendor details are not linked to this invoice.' : 'Vendor source unavailable.'}</p>}</div>
-        <div className="border-t border-border pt-4"><h4 className="mb-3 text-xs font-semibold text-muted-foreground">Related purchase orders</h4>{detail.purchase_orders.length ? <div className="space-y-3">{detail.purchase_orders.map((po, index) => <div key={`${po.po_id ?? 'po'}-${index}`} className="rounded-md bg-background p-3"><FieldGrid values={po} /></div>)}</div> : <p className="text-sm text-muted-foreground">{detail.sources.purchase_orders.available ? 'No matching purchase-order record is available.' : 'Purchase-order source unavailable.'}</p>}</div>
-        <div className="border-t border-border pt-4"><h4 className="mb-3 text-xs font-semibold text-muted-foreground">Vendor contracts</h4>{detail.contracts.length ? <div className="space-y-3">{detail.contracts.map((contract, index) => <div key={`${contract.contract_id ?? 'contract'}-${index}`} className="rounded-md bg-background p-3"><FieldGrid values={contract} /></div>)}</div> : <p className="text-sm text-muted-foreground">{detail.sources.contracts.available ? 'No contract record is linked to this vendor in contracts.csv.' : 'Contract source unavailable.'}</p>}</div>
+        <div className="border-t border-border pt-4"><h4 className="mb-3 text-xs font-semibold text-muted-foreground">Related purchase orders</h4>{detail.purchase_orders.length ? <div className="space-y-3">{detail.purchase_orders.map((po, index) => <div key={`${po.po_id ?? 'po'}-${index}`} className="rounded-lg border border-border bg-background p-3"><FieldGrid values={po} /></div>)}</div> : <p className="text-sm text-muted-foreground">{detail.sources.purchase_orders.available ? 'No matching purchase-order record is available.' : 'Purchase-order source unavailable.'}</p>}</div>
+        <div className="border-t border-border pt-4"><h4 className="mb-3 text-xs font-semibold text-muted-foreground">Vendor contracts</h4>{detail.contracts.length ? <div className="space-y-3">{detail.contracts.map((contract, index) => <div key={`${contract.contract_id ?? 'contract'}-${index}`} className="rounded-lg border border-border bg-background p-3"><FieldGrid values={contract} /></div>)}</div> : <p className="text-sm text-muted-foreground">{detail.sources.contracts.available ? 'No contract record is linked to this vendor in contracts.csv.' : 'Contract source unavailable.'}</p>}</div>
       </CardContent>
     </Card>
 
     <Card>
       <CardHeader className="pb-3"><CardTitle className="text-sm">Detection evidence</CardTitle><p className="text-xs text-muted-foreground">Stored model and rule outputs; signals do not establish fraud.</p></CardHeader>
       <CardContent className="space-y-4">
-        <section><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rules</h4>{detail.detection.rules.length ? <div className="space-y-2">{detail.detection.rules.map((rule) => <div key={rule.rule} className="rounded-md border border-border p-3"><div className="flex items-center justify-between gap-3"><span className="text-sm font-medium">{rule.label}</span><StatusBadge tone="warning">Triggered</StatusBadge></div><p className="mt-1 text-xs text-muted-foreground">{rule.explanation}</p><p className="mt-1 text-[10px] text-muted-foreground">Flag field: {rule.rule} · Definition source: src/utils/rules_pandas.py</p></div>)}</div> : <p className="rounded-md bg-background p-3 text-sm text-muted-foreground">No triggered rule flags were found in this invoice’s prepared rule fields.</p>}</section>
-        <section className="border-t border-border pt-4"><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Graph neural network</h4><div className="grid grid-cols-2 gap-3"><div className="rounded-md bg-background p-3"><p className="text-[11px] text-muted-foreground">Risk score</p><p className="mt-1 text-sm font-semibold">{detail.detection.gnn.risk_score == null ? 'Unavailable' : formatNumber(detail.detection.gnn.risk_score)}</p></div><div className="rounded-md bg-background p-3"><p className="text-[11px] text-muted-foreground">Prediction output</p><p className="mt-1 text-sm font-semibold">{detail.detection.gnn.prediction == null ? 'Unavailable' : detail.detection.gnn.prediction ? '1' : '0'}</p></div></div><p className="mt-2 text-xs text-muted-foreground">The score and binary prediction are model outputs, not a human decision.</p></section>
-        <section className="border-t border-border pt-4"><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contract RAG</h4>{detail.detection.rag ? <div className="space-y-3"><FieldGrid values={detail.detection.rag} /><p className="text-xs leading-5 text-muted-foreground">RAG fields are copied from the invoice-linked rag_similarity_scores.csv record.</p></div> : <p className="rounded-md bg-background p-3 text-sm text-muted-foreground">{detail.sources.rag.available ? 'No invoice-linked RAG record is available.' : 'RAG source unavailable.'}</p>}</section>
+        <section><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rules</h4>{detail.detection.rules.length ? <div className="space-y-2">{detail.detection.rules.map((rule) => <div key={rule.rule} className="rounded-lg border border-border bg-surface-elevated/30 p-3"><div className="flex items-center justify-between gap-3"><span className="text-sm font-medium">{rule.label}</span><StatusBadge tone="warning">Triggered</StatusBadge></div><p className="mt-1 text-xs text-muted-foreground">{rule.explanation}</p><p className="mt-1 text-[10px] text-muted-foreground">Flag field: {rule.rule} · Definition source: src/utils/rules_pandas.py</p></div>)}</div> : <p className="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">No triggered rule flags were found in this invoice’s prepared rule fields.</p>}</section>
+        <section className="border-t border-border pt-4"><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Graph neural network</h4><div className="grid grid-cols-2 gap-3"><div className="rounded-lg border border-border bg-background p-3"><p className="text-[11px] text-muted-foreground">Risk score</p><p className="mt-1 text-xl font-semibold tabular-nums text-ai-accent">{detail.detection.gnn.risk_score == null ? 'Unavailable' : formatNumber(detail.detection.gnn.risk_score)}</p></div><div className="rounded-lg border border-border bg-background p-3"><p className="text-[11px] text-muted-foreground">Prediction output</p><p className="mt-1 text-xl font-semibold tabular-nums">{detail.detection.gnn.prediction == null ? 'Unavailable' : detail.detection.gnn.prediction ? '1' : '0'}</p></div></div><p className="mt-2 text-xs text-muted-foreground">The score and binary prediction are model outputs, not a human decision.</p></section>
+        <section className="border-t border-border pt-4"><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contract RAG</h4>{detail.detection.rag ? <div className="space-y-3"><FieldGrid values={detail.detection.rag} /><p className="text-xs leading-5 text-muted-foreground">RAG fields are copied from the invoice-linked rag_similarity_scores.csv record.</p></div> : <p className="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">{detail.sources.rag.available ? 'No invoice-linked RAG record is available.' : 'RAG source unavailable.'}</p>}</section>
       </CardContent>
     </Card>
 
     <Card>
       <CardHeader className="pb-3"><CardTitle className="text-sm">Human audit decisions</CardTitle><p className="text-xs text-muted-foreground">From audit_log.csv; kept separate from model and investigation status.</p></CardHeader>
-      <CardContent>{detail.human_decisions.length ? <div className="space-y-2">{detail.human_decisions.map((decision, index) => <div key={`${decision.time}-${index}`} className="rounded-md border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><StatusBadge tone="sage">{decision.decision ?? 'Decision unavailable'}</StatusBadge><span className="text-xs text-muted-foreground">{decision.time ?? 'Timestamp unavailable'}</span></div>{decision.note && <p className="mt-2 text-sm text-muted-foreground">{decision.note}</p>}</div>)}</div> : <p className="text-sm text-muted-foreground">{detail.sources.audit.available ? 'No human decision is recorded for this invoice.' : 'Audit log unavailable; decision status cannot be determined.'}</p>}</CardContent>
+      <CardContent>{detail.human_decisions.length ? <div className="space-y-2">{detail.human_decisions.map((decision, index) => <div key={`${decision.time}-${index}`} className="rounded-lg border border-border bg-surface-elevated/30 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><StatusBadge tone="sage">{decision.decision ?? 'Decision unavailable'}</StatusBadge><span className="text-xs text-muted-foreground">{decision.time ?? 'Timestamp unavailable'}</span></div>{decision.note && <p className="mt-2 text-sm text-muted-foreground">{decision.note}</p>}</div>)}</div> : <p className="text-sm text-muted-foreground">{detail.sources.audit.available ? 'No human decision is recorded for this invoice.' : 'Audit log unavailable; decision status cannot be determined.'}</p>}</CardContent>
     </Card>
 
     <Card>
       <CardHeader className="pb-3"><CardTitle className="text-sm">Vendor investigations and evidence</CardTitle></CardHeader>
       <CardContent className="space-y-4">
-        {investigationError && <p role="alert" className="rounded-md bg-critical/10 p-3 text-sm text-[#9d5c49]">{investigationError}</p>}
-        {investigationsLoading ? <LoadingState label="Loading investigation records…" /> : !investigations?.available ? <EmptyState title="Investigation records unavailable" description={investigations?.reason ?? 'The investigation database could not be read.'} /> : investigations.investigations.length ? investigations.investigations.map((investigation) => <div key={investigation.investigation_id} className="rounded-md border border-border p-3">
+        {investigationError && <p role="alert" className="rounded-lg border border-critical/25 bg-critical/10 p-3 text-sm text-critical">{investigationError}</p>}
+        {investigationsLoading ? <LoadingState label="Loading investigation records…" /> : !investigations?.available ? <EmptyState title="Investigation records unavailable" description={investigations?.reason ?? 'The investigation database could not be read.'} /> : investigations.investigations.length ? investigations.investigations.map((investigation) => <div key={investigation.investigation_id} className="rounded-lg border border-border bg-surface-elevated/30 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">Investigation {investigation.investigation_id.slice(0, 8)}</p><p className="mt-1 text-xs text-muted-foreground">Created {investigation.created_at}{investigation.invoice_id ? ` · ${investigation.invoice_id}` : ' · vendor-level record'}</p></div><StatusBadge>{investigation.status}</StatusBadge></div>
-          {investigation.evidence.length ? <div className="mt-3 space-y-2">{investigation.evidence.map((evidence) => <div key={evidence.evidence_id} className="rounded-md bg-background p-3">
+          {investigation.evidence.length ? <div className="mt-3 space-y-2">{investigation.evidence.map((evidence) => <div key={evidence.evidence_id} className="rounded-lg border border-border bg-background p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold">{label(evidence.check_type)}</p><StatusBadge tone={statusTone(evidence.verification_status)}>{label(evidence.verification_status)}</StatusBadge></div>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-5">{evidence.finding}</p>
             <p className="mt-1 text-[11px] text-muted-foreground">Source type: {label(evidence.source_type)}{evidence.retrieved_at ? ` · Retrieved ${evidence.retrieved_at}` : ''}</p>
@@ -366,12 +366,12 @@ export default function InvoiceIntelligencePage() {
       <Button variant="secondary" onClick={() => void reloadList()} disabled={listLoading}><Icon name="panel" size={16} /> Refresh</Button>
     } />
 
-    {notice && <div role="status" className="rounded-md border border-sage/30 bg-sage/10 px-4 py-3 text-sm text-[#536b58]">{notice}</div>}
+    {notice && <div role="status" className="rounded-md border border-sage/30 bg-sage/10 px-4 py-3 text-sm text-sage">{notice}</div>}
 
     <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.78fr)]">
       <section className="min-w-0 space-y-4">
         <Card>
-          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <CardContent className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
             <div className="sm:col-span-2"><label htmlFor="invoice-search" className="mb-1.5 block text-xs font-medium text-muted-foreground">Search invoices and vendors</label><div className="relative"><Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="invoice-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Invoice ID, vendor name or vendor ID" className="pl-9" /></div></div>
             <div><label htmlFor="invoice-status" className="mb-1.5 block text-xs font-medium text-muted-foreground">Review status</label><Select id="invoice-status" value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0) }}><option value="all">All invoices</option><option value="flagged">Flagged for review</option><option value="clear">Clear status</option></Select></div>
             <div><label htmlFor="invoice-vendor" className="mb-1.5 block text-xs font-medium text-muted-foreground">Vendor</label><Select id="invoice-vendor" value={vendorId} onChange={(event) => { setVendorId(event.target.value); setPage(0) }}><option value="">All vendors</option>{(list?.available_vendors ?? []).map((vendor) => <option key={vendor.vendor_id} value={vendor.vendor_id}>{vendor.vendor_name ?? vendor.vendor_id} · {vendor.vendor_id}</option>)}</Select></div>
@@ -388,16 +388,16 @@ export default function InvoiceIntelligencePage() {
               {listLoading && <div className="px-5 pb-3"><LoadingState label="Updating invoice results…" /></div>}
               <Table>
                 <TableHeader><TableRow>
-                  {([['invoice_id', 'Invoice'], ['vendor_name', 'Vendor'], ['amount', 'Amount'], ['date', 'Date'], ['risk_score', 'GNN score'], ['overall_status', 'Status']] as [NonNullable<InvoiceListParams['sort_by']>, string][]).map(([key, title]) => <TableHead key={key}><button type="button" onClick={() => sort(key)} className="inline-flex items-center gap-1 hover:text-foreground">{title}{sortBy === key && <span aria-label={sortDir === 'asc' ? 'ascending' : 'descending'}>{sortDir === 'asc' ? '↑' : '↓'}</span>}</button></TableHead>)}
+                  {([['invoice_id', 'Invoice'], ['vendor_name', 'Vendor'], ['amount', 'Amount'], ['date', 'Date'], ['risk_score', 'GNN score'], ['overall_status', 'Status']] as [NonNullable<InvoiceListParams['sort_by']>, string][]).map(([key, title]) => <TableHead key={key}><button type="button" onClick={() => sort(key)} className="inline-flex items-center gap-1.5 transition-colors hover:text-primary-hover">{title}{sortBy === key && <span aria-label={sortDir === 'asc' ? 'ascending' : 'descending'}>{sortDir === 'asc' ? '↑' : '↓'}</span>}</button></TableHead>)}
                 </TableRow></TableHeader>
-                <TableBody>{(list?.items ?? []).map((invoice: InvoiceListItem) => <TableRow key={invoice.invoice_id} className={selectedId === invoice.invoice_id ? 'bg-primary/5' : ''}>
-                  <TableCell><button type="button" onClick={() => setSelectedId(invoice.invoice_id)} className="font-semibold text-primary hover:underline">{invoice.invoice_id}</button><div className="mt-1 flex max-w-[200px] flex-wrap gap-1">{invoice.signals.slice(0, 2).map((entry) => <StatusBadge key={entry} tone="warning" className="max-w-full truncate">{entry}</StatusBadge>)}{invoice.signals.length > 2 && <StatusBadge>+{invoice.signals.length - 2}</StatusBadge>}</div></TableCell>
+                <TableBody>{(list?.items ?? []).map((invoice: InvoiceListItem) => <TableRow key={invoice.invoice_id} className={selectedId === invoice.invoice_id ? 'bg-primary/10' : ''}>
+                  <TableCell><button type="button" onClick={() => setSelectedId(invoice.invoice_id)} className="font-semibold text-primary-hover hover:underline">{invoice.invoice_id}</button><div className="mt-1 flex max-w-[200px] flex-wrap gap-1">{invoice.signals.slice(0, 2).map((entry) => <StatusBadge key={entry} tone="warning" className="max-w-full truncate">{entry}</StatusBadge>)}{invoice.signals.length > 2 && <StatusBadge>+{invoice.signals.length - 2}</StatusBadge>}</div></TableCell>
                   <TableCell><div className="max-w-36 truncate font-medium">{invoice.vendor_name ?? 'Name unavailable'}</div><div className="text-[11px] text-muted-foreground">{invoice.vendor_id ?? 'ID unavailable'}</div></TableCell>
-                  <TableCell className="tabular-nums">{formatNumber(invoice.amount)}</TableCell><TableCell className="whitespace-nowrap">{formatDate(invoice.date)}</TableCell><TableCell className="tabular-nums">{invoice.risk_score == null ? '—' : formatNumber(invoice.risk_score)}</TableCell>
+                  <TableCell className="font-medium tabular-nums">{formatNumber(invoice.amount)}</TableCell><TableCell className="whitespace-nowrap">{formatDate(invoice.date)}</TableCell><TableCell className="font-medium tabular-nums">{invoice.risk_score == null ? '—' : formatNumber(invoice.risk_score)}</TableCell>
                   <TableCell><div>{invoice.overall_status === 'Flagged' ? <StatusBadge tone="warning">Flagged</StatusBadge> : invoice.overall_status === 'Clear' ? <StatusBadge tone="sage">Clear</StatusBadge> : <StatusBadge>Status unavailable</StatusBadge>}</div><div className="mt-1">{invoice.human_decision ? <StatusBadge tone="sage" className="max-w-36 truncate" title={`${invoice.human_decision} · ${invoice.human_decision_time ?? ''}`}>{invoice.human_decision}</StatusBadge> : <span className="text-[10px] text-muted-foreground">{invoice.human_decision_status === 'unavailable' ? 'Audit log unavailable' : 'No decision recorded'}</span>}</div></TableCell>
                 </TableRow>)}</TableBody>
               </Table>
-              <div className="flex items-center justify-between border-t border-border px-5 py-3"><p className="text-xs text-muted-foreground">Flagged is an automated review status, not a finding of fraud.</p><div className="flex items-center gap-2"><Button variant="secondary" size="sm" disabled={page === 0 || listLoading} onClick={() => setPage((current) => Math.max(0, current - 1))}>Previous</Button><Button variant="secondary" size="sm" disabled={page + 1 >= pageCount || listLoading} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>Next</Button></div></div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3"><p className="text-xs text-muted-foreground">Flagged is an automated review status, not a finding of fraud.</p><div className="flex items-center gap-2"><Button variant="secondary" size="sm" disabled={page === 0 || listLoading} onClick={() => setPage((current) => Math.max(0, current - 1))}>Previous</Button><Button variant="secondary" size="sm" disabled={page + 1 >= pageCount || listLoading} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>Next</Button></div></div>
             </>}
           </CardContent>
         </Card>

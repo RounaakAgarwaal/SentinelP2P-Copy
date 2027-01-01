@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type WheelEvent } from 'react'
+﻿import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type WheelEvent } from 'react'
 
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -13,15 +13,15 @@ import type { NetworkEdge, NetworkEntityType, NetworkGraph, NetworkNode, Network
 import { buildNeighborhood, chooseOverviewAnchor, clampZoom, edgeCurve, filterGraph, fitTransform, nodeRadius, panByPixels, radialLayout } from '@/utils/network-graph'
 
 const entities: { value: NetworkEntityType; label: string; color: string }[] = [
-  { value: 'vendor', label: 'Vendor', color: '#B77952' },
-  { value: 'employee', label: 'Employee', color: '#78917D' },
-  { value: 'invoice', label: 'Invoice', color: '#D9B66F' },
-  { value: 'purchase_order', label: 'Purchase order', color: '#8B8AA6' },
-  { value: 'contract', label: 'Contract', color: '#C77D65' },
+  { value: 'vendor', label: 'Vendor', color: '#3b82f6' },
+  { value: 'employee', label: 'Employee', color: '#34d399' },
+  { value: 'invoice', label: 'Invoice', color: '#fbbf24' },
+  { value: 'purchase_order', label: 'Purchase order', color: '#a78bfa' },
+  { value: 'contract', label: 'Contract', color: '#22d3ee' },
 ]
 
 const VIEW = { width: 1200, height: 820 }
-const colorFor = (type: NetworkEntityType) => entities.find((entity) => entity.value === type)?.color ?? '#81786F'
+const colorFor = (type: NetworkEntityType) => entities.find((entity) => entity.value === type)?.color ?? '#94a3b8'
 const displayName = (node: NetworkNode) => node.label || node.entity_id
 const sharedEdge = (edge: NetworkEdge) => edge.relationship_type.startsWith('shared_')
 
@@ -187,7 +187,7 @@ export default function VendorNetworkPage() {
               <div className="flex flex-col gap-3 border-t border-border pt-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Filter entity types">
                   {entities.map((entity) => <label key={entity.value} className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                    <input type="checkbox" checked={selectedEntityTypes.includes(entity.value)} onChange={() => toggleEntity(entity.value)} className="accent-[#B77952]" />
+                    <input type="checkbox" checked={selectedEntityTypes.includes(entity.value)} onChange={() => toggleEntity(entity.value)} className="accent-[#3b82f6]" />
                     <span className="size-2 rounded-full" style={{ backgroundColor: entity.color }} />{entity.label}
                   </label>)}
                 </div>
@@ -203,7 +203,7 @@ export default function VendorNetworkPage() {
 
           <Card className="overflow-hidden">
             <CardHeader className="flex-col gap-3 border-b border-border sm:flex-row sm:items-center sm:justify-between">
-              <div><CardTitle>Relationship graph</CardTitle><p className="mt-1 text-xs text-muted-foreground">Select a node to center it. Drag to pan; scroll or use the controls to zoom.</p></div>
+              <div><CardTitle>Relationship graph</CardTitle><p className="mt-1 text-xs text-muted-foreground">Select a node to center it. Hover over a connection to see its label. Drag to pan; scroll or use the controls to zoom.</p></div>
               <div className="flex items-center gap-1">
                 <Button variant="outline" size="icon" aria-label="Zoom out" onClick={() => setZoom((value) => clampZoom(value * 0.82))}>−</Button>
                 <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
@@ -211,7 +211,7 @@ export default function VendorNetworkPage() {
                 <Button variant="outline" size="sm" className="ml-1" onClick={fitGraph}>Fit</Button>
               </div>
             </CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-[#fbf9f5] px-5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-[#131f33] px-5 py-3">
               <p className="text-xs text-muted-foreground">{graph && <>{submittedQuery ? `${visibleMatches.length} matching ${visibleMatches.length === 1 ? 'entity' : 'entities'}` : selectedId ? `Focused on ${detail?.node.label ?? selectedId}` : 'Connected overview'} · {visible.nodes.length} nodes · {visible.edges.length} relationships</>}</p>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] text-muted-foreground">Expand</span>
@@ -223,19 +223,19 @@ export default function VendorNetworkPage() {
               <span className="font-semibold">{detail.connection_count} direct source connections</span>
               <span className="text-muted-foreground">· {selectedVisibleEdges.length} shown under current filters. Links describe recorded relationships and do not establish wrongdoing.</span>
             </div>}
-            <div className="relative h-[540px] w-full touch-none overflow-hidden bg-[#fcfbf8] sm:h-[620px]">
+            <div className="relative h-[540px] w-full touch-none overflow-hidden bg-[#080f1e] sm:h-[620px]">
               {loading ? <div className="p-5"><LoadingState label="Loading relationship records…" /></div>
                 : error ? <div className="p-5"><EmptyState title="Network data unavailable" description={error} /></div>
                   : noData ? <div className="p-5"><EmptyState title="Source data unavailable" description="The required entity CSV files could not be read. No relationships have been inferred." /></div>
                     : noMatches ? <div className="p-5"><EmptyState title="No matching entities" description="No source record matched this search and filter combination." /></div>
                       : visible.nodes.length === 0 ? <div className="p-5"><EmptyState title="No entities in this view" description="Adjust the entity or relationship filters to see source records." /></div>
-                        : visible.edges.length === 0 && <div className="absolute left-3 right-3 top-3 z-10 rounded-md border border-[#ead8b2] bg-[#fffaf0] px-3 py-2 text-xs text-[#75633f]">
+                        : visible.edges.length === 0 && <div className="absolute left-3 right-3 top-3 z-10 rounded-md border border-[#785c24] bg-[#292315] px-3 py-2 text-xs text-[#fbbf24]">
                           {submittedQuery ? 'Matching entities were found, but no relationships to other current source records are available.' : 'These records have no connections under the current filters.'}
                         </div>}
               {!loading && !error && !noData && !noMatches && visible.nodes.length > 0 && <svg ref={svgRef} viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} className="h-full w-full cursor-grab active:cursor-grabbing" role="img" aria-label="Vendor relationship graph" onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}>
                 <defs>
-                  <marker id="network-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#9b8f82" /></marker>
-                  <marker id="network-arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#B77952" /></marker>
+                  <marker id="network-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" /></marker>
+                  <marker id="network-arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#3b82f6" /></marker>
                 </defs>
                 <g transform={`translate(${pan.x} ${pan.y}) translate(${VIEW.width / 2} ${VIEW.height / 2}) scale(${zoom}) translate(${-VIEW.width / 2} ${-VIEW.height / 2})`}>
                   {visible.edges.map((edge, index) => {
@@ -244,14 +244,14 @@ export default function VendorNetworkPage() {
                     const shared = sharedEdge(edge)
                     const active = !selectedId || edge.source === selectedId || edge.target === selectedId
                     const edgeActive = hoveredEdgeId === edge.id || (selectedId !== null && active)
-                    const color = shared ? '#B77952' : edgeActive ? '#78917D' : '#b9afa3'
-                    const showLabel = hoveredEdgeId === edge.id || (selectedId !== null && active)
+                    const color = shared ? '#3b82f6' : edgeActive ? '#34d399' : '#64748b'
+                    const showLabel = hoveredEdgeId === edge.id
                     const directed = !shared
                     const path = edgeCurve(source, target, index)
-                    return <g key={edge.id} opacity={active ? 1 : 0.24} onMouseEnter={() => setHoveredEdgeId(edge.id)} onMouseLeave={() => setHoveredEdgeId(null)}>
+                    return <g key={edge.id} opacity={active || hoveredEdgeId === edge.id ? 1 : 0.24} onMouseEnter={() => setHoveredEdgeId(edge.id)} onMouseLeave={() => setHoveredEdgeId(null)}>
                       <path d={path} fill="none" stroke="transparent" strokeWidth="16" className="cursor-pointer" />
                       <path d={path} fill="none" stroke={color} strokeWidth={edgeActive ? 2.6 : shared ? 2.2 : 1.35} strokeDasharray={shared ? '6 4' : undefined} markerEnd={directed ? edgeActive ? 'url(#network-arrow-active)' : 'url(#network-arrow)' : undefined} />
-                      {showLabel && <text x={(source.x + target.x) / 2} y={(source.y + target.y) / 2 - 8} textAnchor="middle" className="pointer-events-none select-none fill-[#5f564e]" fontSize="11" fontWeight="600" stroke="#fcfbf8" strokeWidth="4" paintOrder="stroke">{edge.label}</text>}
+                      {showLabel && <text x={(source.x + target.x) / 2} y={(source.y + target.y) / 2 - 8} textAnchor="middle" className="pointer-events-none select-none fill-[#cbd5e1]" fontSize="11" fontWeight="600" stroke="#080f1e" strokeWidth="4" paintOrder="stroke">{edge.label}</text>}
                       <title>{`${edge.source} —${edge.relationship_type}→ ${edge.target}${edge.details.matched_field ? ` · matched field: ${edge.details.matched_field}` : ''}`}</title>
                     </g>
                   })}
@@ -268,9 +268,9 @@ export default function VendorNetworkPage() {
                     const labelAnchor = labelOnRight ? 'start' : 'end'
                     return <g key={node.id} data-graph-node="true" transform={`translate(${point.x} ${point.y})`} onPointerDown={(event) => event.stopPropagation()} onClick={() => chooseNode(node)} onMouseEnter={() => setHoveredNodeId(node.id)} onMouseLeave={() => setHoveredNodeId(null)} className="cursor-pointer" opacity={opacity}>
                       {selected && <circle r={radius + 9} fill={colorFor(node.entity_type)} opacity="0.14" />}
-                      <circle r={radius} fill={colorFor(node.entity_type)} stroke={selected ? '#302A24' : '#fff'} strokeWidth={selected ? 3 : 2} />
-                      <text x={labelX} y="-2" textAnchor={labelAnchor} className="pointer-events-none select-none fill-[#302A24]" fontSize={selected || hoveredNodeId === node.id ? 12 : 10} fontWeight={selected ? 700 : 550} stroke="#fcfbf8" strokeWidth="4" paintOrder="stroke">{label}</text>
-                      <text x={labelX} y="11" textAnchor={labelAnchor} className="pointer-events-none select-none fill-[#81786F]" fontSize="9" stroke="#fcfbf8" strokeWidth="3" paintOrder="stroke">{node.entity_id}</text>
+                      <circle r={radius} fill={colorFor(node.entity_type)} stroke={selected ? '#f1f5f9' : '#fff'} strokeWidth={selected ? 3 : 2} />
+                      <text x={labelX} y="-2" textAnchor={labelAnchor} className="pointer-events-none select-none fill-[#f1f5f9]" fontSize={selected || hoveredNodeId === node.id ? 12 : 10} fontWeight={selected ? 700 : 550} stroke="#080f1e" strokeWidth="4" paintOrder="stroke">{label}</text>
+                      <text x={labelX} y="11" textAnchor={labelAnchor} className="pointer-events-none select-none fill-[#94a3b8]" fontSize="9" stroke="#080f1e" strokeWidth="3" paintOrder="stroke">{node.entity_id}</text>
                       <title>{`${displayName(node)} · ${node.entity_id} · ${node.entity_type.replaceAll('_', ' ')} · ${degreeMap.get(node.id) ?? 0} connections`}</title>
                     </g>
                   })}
@@ -304,7 +304,7 @@ export default function VendorNetworkPage() {
                     <span className="flex items-center justify-between gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><span>{relationship.label}</span><span>{node.entity_type.replaceAll('_', ' ')}</span></span>
                     <span className="mt-1 block truncate text-xs font-semibold">{node.label}</span>
                     <span className="mt-0.5 block font-mono text-[10px] text-muted-foreground">{node.entity_id}</span>
-                    {relationship.details.matched_field && <span className="mt-1 block text-[10px] text-[#945d40]">Matched field: {relationship.details.matched_field}{relationship.details.matched_value ? ` · ${relationship.details.matched_value}` : ''}</span>}
+                    {relationship.details.matched_field && <span className="mt-1 block text-[10px] text-[#60a5fa]">Matched field: {relationship.details.matched_field}{relationship.details.matched_value ? ` · ${relationship.details.matched_value}` : ''}</span>}
                   </button>
                 </li>)}</ul> : <p className="text-xs text-muted-foreground">No relationship records are available for this entity.</p>}
               </div>

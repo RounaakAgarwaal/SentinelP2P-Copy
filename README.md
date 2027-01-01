@@ -14,6 +14,11 @@ not establish fraud or make payment decisions.
 - Existing Streamlit dashboard retained for internal experimentation.
 - Existing Python investigation workflow and MongoDB-backed investigation/evidence storage.
 - Read-only use of available detection, graph, and contract-retrieval outputs.
+- Company registration with organization-isolated users and Argon2 passwords.
+- Organization-specific policy versions and rule testing.
+- CSV/Excel data import, required-column validation, previews, and import history.
+- Company workspaces use tenant-safe APIs; legacy demo data remains available only to the configured platform administrator.
+- A separate platform administrator console for company summaries and audited, paginated record review.
 
 Some optional capabilities require their associated local data, artifacts,
 dependencies, or services. See [SETUP.md](SETUP.md) before enabling them.
@@ -120,6 +125,25 @@ The script opens SQLite read-only, upserts by stable record IDs, reports source
 and destination counts, and validates migrated fields. It never deletes the
 SQLite file or MongoDB records. To migrate another SQLite copy, pass
 `--sqlite /path/to/investigations.sqlite3`.
+
+## Synthetic multi-company demo data
+
+The existing files in `data/` are retained unchanged. To create one synthetic
+tenant named **ABC Demo Company** with 100,000 linked invoices and purchase
+orders plus synthetic vendors, employees, and contracts, start MongoDB and run
+from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\seed_synthetic_company.py
+```
+
+The seed is repeatable and uses generated identities and reserved
+`.example.invalid` email addresses; it does not copy names, bank details, or
+contact information from the source CSVs. The original invoice amounts and
+categories are used only as patterns for synthetic values. Use `--invoices
+1000` to seed a smaller test set. Sign in with the configured platform
+administrator account to open the separate Administrator Console and inspect
+company totals or paginated sample records.
 
 ## Optional Ollama setup
 

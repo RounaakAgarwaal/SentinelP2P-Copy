@@ -81,6 +81,12 @@ def get_database(database_hint: str | Path | None = None) -> Any:
 def ensure_indexes(db: Any) -> None:
     """Create stable-ID and common relationship/query indexes idempotently."""
     indexes = {
+        "organizations": [("organization_id", True), ("name", False), ("active", False)],
+        "users": [("user_id", True), ("business_email", True), ("organization_id", False), ("active", False)],
+        "audit_logs": [("organization_id", False), ("actor_user_id", False), ("created_at", False)],
+        "financial_policies": [("organization_id", False), ("version", False), ("active", False)],
+        "tenant_records": [("organization_id", False), ("dataset", False), ("import_key", True)],
+        "tenant_imports": [("organization_id", False), ("dataset", False), ("created_at", False)],
         "investigations": [("investigation_id", True), ("vendor_id", False), ("invoice_id", False), ("status", False), ("created_at", False)],
         "evidence": [("evidence_id", True), ("investigation_id", False), ("created_at", False)],
         "invoice_uploads": [("upload_id", True), ("sha256", True), ("generated_filename", True), ("uploaded_at", False), ("extraction_status", False)],
@@ -89,6 +95,16 @@ def ensure_indexes(db: Any) -> None:
     for collection, fields in indexes.items():
         for field, unique in fields:
             db[collection].create_index(field, unique=unique, name=f"idx_{field}_{'u' if unique else 'q'}")
+    db.password_reset_tokens.create_index(
+        "token_hash",
+        unique=True,
+        name="idx_password_reset_token_hash_u",
+    )
+    db.password_reset_tokens.create_index(
+        "expires_at",
+        expireAfterSeconds=0,
+        name="idx_password_reset_expiry_ttl",
+    )
 
 
 def reset_mongo_client_for_tests() -> None:
