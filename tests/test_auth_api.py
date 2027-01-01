@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
+import secrets
 import sys
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -25,6 +27,8 @@ if _MODULES_OK:
 @unittest.skipUnless(_MODULES_OK, "FastAPI, httpx, PyJWT, and argon2-cffi are required")
 class AuthenticationApiTests(unittest.TestCase):
     def setUp(self) -> None:
+        with auth_service._password_attempts_lock:
+            auth_service._password_attempts.clear()
         self.secret = "test-only-secret-with-enough-entropy-123456789"
         self.username = "test-admin"
         self.password = "test-password"
@@ -36,6 +40,14 @@ class AuthenticationApiTests(unittest.TestCase):
             auth_cookie_name="sentinel_access_token",
             auth_cookie_samesite="lax",
             auth_cookie_secure=False,
+            password_reset_token_ttl_minutes=30,
+            password_reset_base_url="http://127.0.0.1:8000",
+            smtp_host="smtp.example.test",
+            smtp_port=587,
+            smtp_username="mailer",
+            smtp_password="test-mail-password",
+            smtp_from_email="sentinel@example.test",
+            smtp_starttls=True,
         )
         self.patches = [
             patch.object(auth_service, "settings", self.config),
@@ -150,6 +162,80 @@ class AuthenticationApiTests(unittest.TestCase):
 
             demo_access = self.client.get("/api/vendors")
             self.assertEqual(demo_access.status_code, 403)
+
+    def test_company_password_reset_is_single_use_and_revokes_existing_sessions(self) -> None:
+        try:
+            from mongomock import MongoClient
+        except ImportError:
+            self.skipTest("mongomock is required")
+
+        db = MongoClient().sentinelp2p
+        with patch.object(auth_routes, "get_database", return_value=db), \
+             patch.object(main_module, "get_database", return_value=db), \
+             patch.object(auth_routes, "_send_password_reset_email") as send_email:
+            registered = self.client.post("/api/auth/register", json={
+                "company_name": "Recovery Company",
+                "administrator_name": "Recovery Admin",
+                "business_email": "recovery@example.test",
+                "password": "Original-Password-123",
+                "password_confirmation": "Original-Password-123",
+            })
+            self.assertEqual(registered.status_code, 201)
+            previous_session = self.client.cookies.get(self.config.auth_cookie_name)
+
+            unknown = self.client.post("/api/auth/password-reset/request", json={
+                "email": "unknown@example.test",
+            })
+            requested = self.client.post("/api/auth/password-reset/request", json={
+                "email": "recovery@example.test",
+            })
+            self.assertEqual(unknown.status_code, 200)
+            self.assertEqual(requested.status_code, 200)
+            self.assertEqual(unknown.json(), requested.json())
+            send_email.assert_called_once()
+            reset_token = send_email.call_args.args[1]
+            stored_token = db.password_reset_tokens.find_one({})
+            self.assertNotEqual(stored_token["token_hash"], reset_token)
+
+            reset = self.client.post("/api/auth/password-reset/confirm", json={
+                "token": reset_token,
+                "password": "New-Password-45678",
+                "password_confirmation": "New-Password-45678",
+            })
+            self.assertEqual(reset.status_code, 200)
+            self.assertEqual(db.password_reset_tokens.count_documents({}), 0)
+
+            self.client.cookies.set(self.config.auth_cookie_name, previous_session)
+            self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+            self.assertEqual(self.client.post("/api/auth/password-reset/confirm", json={
+                "token": reset_token,
+                "password": "Another-Password-987",
+                "password_confirmation": "Another-Password-987",
+            }).status_code, 400)
+            expired_token = secrets.token_urlsafe(32)
+            db.password_reset_tokens.insert_one({
+                "token_hash": hashlib.sha256(expired_token.encode("utf-8")).hexdigest(),
+                "user_id": "usr-recovery",
+                "organization_id": registered.json()["organization_id"],
+                "expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
+            })
+            expired = self.client.post("/api/auth/password-reset/confirm", json={
+                "token": expired_token,
+                "password": "Another-Password-987",
+                "password_confirmation": "Another-Password-987",
+            })
+            self.assertEqual(expired.status_code, 400)
+
+            old_login = self.client.post("/api/auth/login", json={
+                "email": "recovery@example.test",
+                "password": "Original-Password-123",
+            })
+            new_login = self.client.post("/api/auth/login", json={
+                "email": "recovery@example.test",
+                "password": "New-Password-45678",
+            })
+            self.assertEqual(old_login.status_code, 401)
+            self.assertEqual(new_login.status_code, 200)
 
     def test_two_companies_receive_isolated_policies_and_data(self) -> None:
         try:

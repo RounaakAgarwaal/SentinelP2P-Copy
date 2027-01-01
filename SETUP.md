@@ -130,6 +130,17 @@ Common settings:
 | `OLLAMA_MODEL` | empty | Installed Ollama model name; blank disables local answer generation |
 | `OLLAMA_TIMEOUT` | `120` | Local generation request timeout in seconds |
 | `TAVILY_API_KEY` | empty | Optional external business research for investigations only |
+| `PASSWORD_RESET_TOKEN_TTL_MINUTES` | `30` | Lifetime of company password reset links |
+| `PASSWORD_RESET_BASE_URL` | `http://127.0.0.1:8000` | Public app URL used in company reset emails |
+| `SMTP_HOST`, `SMTP_PORT` | empty, `587` | Outgoing mail server host and port |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | empty | Optional SMTP authentication; configure both or neither |
+| `SMTP_FROM_EMAIL` | empty | Sender address for password reset messages |
+| `SMTP_STARTTLS` | `true` | Upgrade SMTP connections using STARTTLS |
+
+Company password recovery is enabled after the SMTP values above are set in the
+root `.env`. Keep the SMTP password private and use an app password where the
+mail provider requires one. Restart the application after editing `.env`.
+Reset tokens are single-use and expire after the configured interval.
 
 Keep secrets only in root `.env` or an appropriate backend environment. Never
 put credentials in `frontend/.env*`: Vite embeds frontend variables in browser

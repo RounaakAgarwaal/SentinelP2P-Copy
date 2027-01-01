@@ -49,6 +49,16 @@ class Settings:
     auth_cookie_name: str = os.getenv("AUTH_COOKIE_NAME", "sentinel_access_token")
     auth_cookie_samesite: str = os.getenv("AUTH_COOKIE_SAMESITE", "lax").lower()
     auth_cookie_secure: bool = os.getenv("AUTH_COOKIE_SECURE", "false").lower() in {"1", "true", "yes"}
+    password_reset_token_ttl_minutes: int = _positive_int(
+        os.getenv("PASSWORD_RESET_TOKEN_TTL_MINUTES"), 30,
+    )
+    password_reset_base_url: str = os.getenv("PASSWORD_RESET_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+    smtp_host: str = os.getenv("SMTP_HOST", "")
+    smtp_port: int = _positive_int(os.getenv("SMTP_PORT"), 587)
+    smtp_username: str = os.getenv("SMTP_USERNAME", "")
+    smtp_password: str = os.getenv("SMTP_PASSWORD", "")
+    smtp_from_email: str = os.getenv("SMTP_FROM_EMAIL", "")
+    smtp_starttls: bool = os.getenv("SMTP_STARTTLS", "true").lower() in {"1", "true", "yes"}
     cors_origins: tuple[str, ...] = tuple(
         origin.strip()
         for origin in os.getenv(

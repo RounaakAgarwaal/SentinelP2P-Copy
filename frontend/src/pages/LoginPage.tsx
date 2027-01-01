@@ -4,7 +4,11 @@ import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import type { CompanyRegistration } from '@/services/api'
+import {
+  requestCompanyPasswordReset,
+  resetCompanyPassword,
+  type CompanyRegistration,
+} from '@/services/api'
 
 type LoginPageProps = {
   onLogin: (username: string, password: string) => Promise<void>
@@ -40,7 +44,10 @@ export default function LoginPage({
   onRegister,
   error,
 }: LoginPageProps) {
-  const [mode, setMode] = useState<'legacy' | 'company' | 'register'>('legacy')
+  const [mode, setMode] = useState<'legacy' | 'company' | 'register' | 'forgot' | 'reset'>(() => (
+    new URLSearchParams(window.location.search).has('reset_token') ? 'reset' : 'legacy'
+  ))
+  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('reset_token') || '')
   const [username, setUsername] = useState('')
   const [companyName, setCompanyName] = useState('')
   const [administratorName, setAdministratorName] = useState('')
@@ -50,6 +57,7 @@ export default function LoginPage({
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
+  const [notice, setNotice] = useState('')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -70,9 +78,20 @@ export default function LoginPage({
         })
       } else if (mode === 'company') {
         await onCompanyLogin(username, password)
+      } else if (mode === 'forgot') {
+        await requestCompanyPasswordReset(username)
+        setNotice('If an active company account matches that email, a password reset link has been sent.')
+      } else if (mode === 'reset') {
+        await resetCompanyPassword(resetToken, password, passwordConfirmation)
+        setNotice('Password updated. You can now sign in with your new password.')
+        setPassword('')
+        setPasswordConfirmation('')
+        setMode('company')
+        window.history.replaceState({}, '', window.location.pathname)
       } else {
         await onLogin(username, password)
       }
+      setFormError('')
     } catch (caught) {
       setFormError(
         caught instanceof Error
@@ -284,7 +303,7 @@ export default function LoginPage({
             <Card className="rounded-2xl border border-border bg-surface p-6 shadow-xl sm:p-8">
 
               <form className="space-y-5" onSubmit={submit}>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-background p-1">
+                {!['forgot', 'reset'].includes(mode) && <div className="grid grid-cols-3 gap-1 rounded-lg bg-background p-1">
                   {([
                     ['legacy', 'Administrator'],
                     ['company', 'Company'],
@@ -296,6 +315,7 @@ export default function LoginPage({
                       onClick={() => {
                         setMode(value)
                         setFormError('')
+                        setNotice('')
                       }}
                       className={`rounded-md px-2 py-2 text-xs font-medium transition-colors ${
                         mode === value
@@ -306,7 +326,20 @@ export default function LoginPage({
                       {label}
                     </button>
                   ))}
-                </div>
+                </div>}
+
+                {mode === 'forgot' && (
+                  <div className="space-y-2">
+                    <label htmlFor="reset-email" className="text-sm font-medium">Business email</label>
+                    <Input id="reset-email" type="email" autoComplete="email" placeholder="you@company.com" value={username} onChange={(event) => setUsername(event.target.value)} disabled={submitting} className="h-12 bg-background" required />
+                  </div>
+                )}
+
+                {mode === 'reset' && (
+                  <p className="text-sm text-muted-foreground">
+                    Choose a new password with at least 12 characters.
+                  </p>
+                )}
 
                 {mode === 'register' && (
                   <>
@@ -325,15 +358,21 @@ export default function LoginPage({
                   </>
                 )}
 
-                <div className="space-y-2">
+                {notice && (
+                  <div role="status" className="rounded-lg border border-sage/25 bg-sage/10 px-4 py-3 text-sm leading-5 text-sage">
+                    {notice}
+                  </div>
+                )}
+
+                {['legacy', 'company', 'register', 'reset'].includes(mode) && <div className="space-y-2">
                   <label
                     htmlFor="admin-username"
                     className="text-sm font-medium"
                   >
-                    {mode === 'company' ? 'Business email' : mode === 'register' ? 'Password' : 'Username'}
+                    {mode === 'company' ? 'Business email' : mode === 'register' ? 'Password' : mode === 'reset' ? 'New password' : 'Username'}
                   </label>
 
-                  {mode === 'register' ? (
+                  {mode === 'register' || mode === 'reset' ? (
                     <Input
                       id="admin-username"
                       type={showPassword ? 'text' : 'password'}
@@ -359,9 +398,9 @@ export default function LoginPage({
                       required
                     />
                   )}
-                </div>
+                </div>}
 
-                {mode !== 'register' && <div className="space-y-2">
+                {['legacy', 'company'].includes(mode) && <div className="space-y-2">
                   <label
                     htmlFor="admin-password"
                     className="text-sm font-medium"
@@ -401,6 +440,13 @@ export default function LoginPage({
                   </div>
                 </div>}
 
+                {mode === 'reset' && (
+                  <div className="space-y-2">
+                    <label htmlFor="password-confirmation" className="text-sm font-medium">Confirm new password</label>
+                    <Input id="password-confirmation" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Repeat your new password" value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} disabled={submitting} className="h-12 bg-background" minLength={12} required />
+                  </div>
+                )}
+
                 {mode === 'register' && (
                   <div className="space-y-2">
                     <label htmlFor="password-confirmation" className="text-sm font-medium">Confirm password</label>
@@ -416,6 +462,22 @@ export default function LoginPage({
                       minLength={12}
                       required
                     />
+                  </div>
+                )}
+
+                {mode === 'company' && (
+                  <div className="-mt-2 text-right">
+                    <button
+                      type="button"
+                      className="text-sm font-medium text-primary-hover hover:underline"
+                      onClick={() => {
+                        setMode('forgot')
+                        setFormError('')
+                        setNotice('')
+                      }}
+                    >
+                      Forgot password?
+                    </button>
                   </div>
                 )}
 
@@ -439,12 +501,27 @@ export default function LoginPage({
                         aria-hidden="true"
                         className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent"
                       />
-                      {mode === 'register' ? 'Creating workspace...' : 'Signing in...'}
+                      {mode === 'register' ? 'Creating workspace...' : mode === 'forgot' ? 'Sending reset link...' : mode === 'reset' ? 'Updating password...' : 'Signing in...'}
                     </span>
                   ) : (
-                    mode === 'register' ? 'Create company workspace' : 'Sign in'
+                    mode === 'register' ? 'Create company workspace' : mode === 'forgot' ? 'Send reset link' : mode === 'reset' ? 'Update password' : 'Sign in'
                   )}
                 </Button>
+
+                {(mode === 'forgot' || mode === 'reset') && (
+                  <button
+                    type="button"
+                    className="w-full text-sm font-medium text-primary-hover hover:underline"
+                    onClick={() => {
+                      setMode('company')
+                      setFormError('')
+                      setNotice('')
+                      if (mode === 'reset') window.history.replaceState({}, '', window.location.pathname)
+                    }}
+                  >
+                    Back to company sign in
+                  </button>
+                )}
 
               </form>
 

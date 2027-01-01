@@ -95,6 +95,16 @@ def ensure_indexes(db: Any) -> None:
     for collection, fields in indexes.items():
         for field, unique in fields:
             db[collection].create_index(field, unique=unique, name=f"idx_{field}_{'u' if unique else 'q'}")
+    db.password_reset_tokens.create_index(
+        "token_hash",
+        unique=True,
+        name="idx_password_reset_token_hash_u",
+    )
+    db.password_reset_tokens.create_index(
+        "expires_at",
+        expireAfterSeconds=0,
+        name="idx_password_reset_expiry_ttl",
+    )
 
 
 def reset_mongo_client_for_tests() -> None:

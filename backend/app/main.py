@@ -36,6 +36,8 @@ class AuthenticationMiddleware:
                 "/api/health",
                 "/api/auth/login",
                 "/api/auth/register",
+                "/api/auth/password-reset/request",
+                "/api/auth/password-reset/confirm",
                 "/api/auth/logout",
             }
             protected_prefixes = (
@@ -103,9 +105,16 @@ class AuthenticationMiddleware:
                             "user_id": user_id,
                             "organization_id": organization_id,
                             "active": True,
-                        }, {"_id": 1})
+                        }, {"_id": 1, "auth_version": 1})
                         if not organization or not user:
                             raise HTTPException(status_code=401, detail="Organization access is inactive")
+                        token_version = payload.get("auth_version", 0)
+                        if (
+                            isinstance(token_version, bool)
+                            or not isinstance(token_version, int)
+                            or token_version != int(user.get("auth_version", 0))
+                        ):
+                            raise HTTPException(status_code=401, detail="Authentication required")
                     except HTTPException as exc:
                         response = JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
                         await response(scope, receive, send)

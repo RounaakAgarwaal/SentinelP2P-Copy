@@ -25,6 +25,24 @@ class RegisterCompanyRequest(BaseModel):
         return normalized
 
 
+class PasswordResetRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", normalized):
+            raise ValueError("Enter a valid business email")
+        return normalized
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+    password: str = Field(min_length=12, max_length=1024)
+    password_confirmation: str = Field(min_length=12, max_length=1024)
+
+
 class AuthResponse(BaseModel):
     authenticated: bool
     username: str | None = None

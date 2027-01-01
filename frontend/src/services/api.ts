@@ -171,6 +171,38 @@ export async function registerCompany(payload: CompanyRegistration): Promise<Aut
   return response.json() as Promise<AuthResponse>
 }
 
+export async function requestCompanyPasswordReset(email: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(body?.detail || `Password reset request failed with HTTP ${response.status}`)
+  }
+}
+
+export async function resetCompanyPassword(
+  token: string,
+  password: string,
+  passwordConfirmation: string,
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/auth/password-reset/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token,
+      password,
+      password_confirmation: passwordConfirmation,
+    }),
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(body?.detail || `Password reset failed with HTTP ${response.status}`)
+  }
+}
+
 export interface PolicyRule {
   rule_id: string
   name: string

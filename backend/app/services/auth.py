@@ -94,6 +94,7 @@ def create_access_token(
     role: str = "platform_admin",
     organization_id: str | None = None,
     user_id: str | None = None,
+    auth_version: int = 0,
 ) -> str:
     if not _AUTH_LIBRARIES_AVAILABLE or len(settings.jwt_secret) < 32:
         raise RuntimeError("JWT authentication is not configured")
@@ -104,6 +105,7 @@ def create_access_token(
         "role": role,
         "organization_id": organization_id,
         "user_id": user_id,
+        "auth_version": auth_version,
         "iat": issued_at,
         "exp": expires_at,
     }
